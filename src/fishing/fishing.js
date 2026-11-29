@@ -643,7 +643,9 @@ export class Fishing {
   beginShow() {
     const g = this.game;
     const { species, lbs, sizeT } = this.hooked;
-    const value = fishValue(species, sizeT);
+    // a fight with zero misses earns a bonus
+    const flawless = this.rhythm.stats.miss === 0;
+    const value = Math.round(fishValue(species, sizeT) * (flawless ? 1.25 : 1));
     const res = g.recordCatch(species, lbs, value);
     this.setState('show');
     g.player.showing = true;
@@ -653,7 +655,7 @@ export class Fishing {
     g.audio.fanfare(stars);
     setTimeout(() => g.audio.coin(Math.min(8, Math.ceil(value / 15))), 450);
     if (stars >= 3) g.world.particles.sparkle(g.player.pos.x, g.player.pos.y + 1.6, g.player.pos.z, 30 + stars * 10);
-    g.ui.showCatch({ species, lbs, value, isNew: res.isNew, best: res.best, record: res.record, stats: this.rhythm.stats, maxCombo: this.rhythm.maxCombo });
+    g.ui.showCatch({ species, lbs, value, flawless, isNew: res.isNew, best: res.best, record: res.record, stats: this.rhythm.stats, maxCombo: this.rhythm.maxCombo });
   }
 
   finishShow() {

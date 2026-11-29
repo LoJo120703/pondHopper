@@ -43,7 +43,7 @@ export class Player {
   // world point in front of the chest where a caught fish is held up
   showAnchor(out) {
     const f = Math.sin(this.heading), c = Math.cos(this.heading);
-    const y = this.mode === 'boat' ? this.pos.y + 0.95 : this.pos.y + 1.35;
+    const y = this.mode === 'boat' ? this.pos.y + 0.75 : this.pos.y + 1.08;
     return out.set(this.pos.x + f * 0.55, y, this.pos.z + c * 0.55);
   }
 
@@ -195,7 +195,7 @@ export class Player {
     this.rod.root.rotation.x = damp(this.rod.root.rotation.x, rodTilt, s === 'charging' ? 10 : 18, dt);
     this.reelJerk = damp(this.reelJerk, 0, 10, dt);
     if (this.showing) {
-      p.lShoulderX = p.rShoulderX = -1.25;
+      p.lShoulderX = p.rShoulderX = -1.0;
       p.lShoulderZ = 0.06;
       p.rShoulderZ = -0.06;
       p.lElbowX = p.rElbowX = -0.45;

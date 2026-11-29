@@ -210,6 +210,13 @@ export class AudioEngine {
     this.reelClick(dir);
   }
 
+  comboChime(combo) {
+    if (!this.ctx) return;
+    const t = this.t;
+    const base = 76 + Math.min(12, combo / 10 * 2);
+    [0, 4, 7, 12].forEach((s, i) => this.pluck(NOTE(base + s), t + i * 0.05, 0.09, 0.6, this.sfxBus));
+  }
+
   miss() {
     if (!this.ctx) return;
     const t = this.t;

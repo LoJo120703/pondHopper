@@ -124,6 +124,7 @@ button { font-family: var(--font); cursor: pointer; }
 .cc-row small { display: block; font-size: 11px; color: var(--ink-soft); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
 .cc-row b { font-size: 19px; }
 .cc-money { color: #2f9e5c; }
+.cc-flawless { display: inline-block; margin-top: 10px; padding: 3px 12px; border-radius: 999px; background: var(--gold); border: 2px solid var(--ink); font-weight: 700; font-size: 12px; letter-spacing: 1px; animation: bitePop 0.4s 0.3s both cubic-bezier(.3, 2, .5, 1); }
 .cc-blurb { font-size: 14px; color: var(--ink-soft); margin: 10px 4px; line-height: 1.35; }
 .cc-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; font-size: 12px; color: var(--ink-soft); }
 .cc-stats b { color: var(--ink); }

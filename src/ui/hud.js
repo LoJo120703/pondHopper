@@ -182,7 +182,7 @@ export class HUD {
     setTimeout(() => t.remove(), ms + 400);
   }
 
-  showCatch({ species, lbs, value, isNew, best, record, stats, maxCombo }) {
+  showCatch({ species, lbs, value, flawless, isNew, best, record, stats, maxCombo }) {
     const r = RARITIES[species.rarity];
     const total = stats.perfect + stats.good + stats.miss;
     const acc = total ? Math.round(((stats.perfect + stats.good * 0.6) / total) * 100) : 100;
@@ -194,6 +194,7 @@ export class HUD {
         <div class="cc-fish">${fishSVG(species, { size: 220 })}</div>
         <h2>${species.name}</h2>
         <div class="cc-row"><div><small>Weight</small><b>${lbs.toFixed(1)} lb</b></div><div><small>Best</small><b>${best.toFixed(1)} lb</b></div><div><small>Sold for</small><b class="cc-money">+$${value}</b></div></div>
+        ${flawless ? '<div class="cc-flawless">FLAWLESS FIGHT · +25%</div>' : ''}
         <p class="cc-blurb">${species.blurb}</p>
         <div class="cc-stats"><span>Perfect <b>${stats.perfect}</b></span><span>Good <b>${stats.good}</b></span><span>Miss <b>${stats.miss}</b></span><span>Max combo <b>${maxCombo}</b></span><span>Accuracy <b>${acc}%</b></span></div>
         <div class="cc-continue">Click to keep fishing</div>

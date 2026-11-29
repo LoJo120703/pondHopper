@@ -167,7 +167,12 @@ export class RhythmGame {
     this.stats[j]++;
     this.ringPulse = 1;
     this.audio.hitNote(this.combo, j, n.dir);
-    this.pop(j === 'perfect' ? 'PERFECT' : 'GOOD', j === 'perfect' ? '#ffb627' : '#5cc46b', j === 'perfect' ? 1.15 : 0.95);
+    if (this.combo % 10 === 0) {
+      this.pop(`${this.combo} COMBO!`, '#ff8a3d', 1.4);
+      this.audio.comboChime?.(this.combo);
+    } else {
+      this.pop(j === 'perfect' ? 'PERFECT' : 'GOOD', j === 'perfect' ? '#ffb627' : '#5cc46b', j === 'perfect' ? 1.15 : 0.95);
+    }
     this.fx.push({ kind: 'burst', t: n.jt, color: n.dir > 0 ? TEAL : ORANGE });
     if (this.onHit) this.onHit(n, j);
   }
