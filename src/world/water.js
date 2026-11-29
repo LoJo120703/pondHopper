@@ -82,6 +82,29 @@ const fragmentShader = /* glsl */ `
     return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
                mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
   }
+  // cartoon caustics: bright webs along the edges of drifting voronoi cells
+  vec2 hash22(vec2 p) {
+    p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+    return fract(sin(p) * 43758.5453);
+  }
+  float cellEdge(vec2 p, float t) {
+    vec2 i = floor(p), f = fract(p);
+    float d1 = 8.0, d2 = 8.0;
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        vec2 g = vec2(float(x), float(y));
+        vec2 o = 0.5 + 0.45 * sin(t + 6.2831 * hash22(i + g));
+        float d = length(g + o - f);
+        if (d < d1) { d2 = d1; d1 = d; }
+        else if (d < d2) d2 = d;
+      }
+    }
+    return d2 - d1;
+  }
+  float caustic(vec2 p, float t) {
+    float e = min(cellEdge(p, t), cellEdge(p * 1.35 + 4.0, t * 1.25 + 2.0));
+    return 1.0 - smoothstep(0.015, 0.085, e);
+  }
   float surf(vec2 p, float t) {
     return vnoise(p * 0.55 + vec2(t * 0.08, t * 0.05)) * 0.6
          + vnoise(p * 1.4 - vec2(t * 0.06, -t * 0.11)) * 0.3
@@ -123,6 +146,9 @@ const fragmentShader = /* glsl */ `
     base = mix(base, uDeep, smoothstep(1.8, 7.0, depth));
     vec3 col = mix(base, uSky, clamp(fres * 1.15, 0.0, 0.7));
 
+    float cMask = 1.0 - smoothstep(0.2, 2.4, depth);
+    if (cMask > 0.01) col += vec3(0.75, 0.95, 0.9) * caustic(p * 0.8 + vec2(h0, hx) * 0.9, t * 0.7) * cMask * 0.17;
+
     // soft lighter drifting patches
     float patchN = surf(p * 0.45 + 7.0, t * 0.5);
     col = mix(col, col * 1.1 + 0.025, smoothstep(0.6, 0.7, patchN) * 0.4);
@@ -153,7 +179,7 @@ const fragmentShader = /* glsl */ `
     foam = max(foam, smoothstep(0.5, 0.7, ringGlow) * 0.85);
     col = mix(col, uFoam, foam);
 
-    float alpha = mix(0.55, 0.96, smoothstep(0.05, 2.4, depth));
+    float alpha = mix(0.62, 0.97, smoothstep(0.05, 2.4, depth));
     alpha = max(alpha, foam);
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>

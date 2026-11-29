@@ -1,5 +1,9 @@
 import * as THREE from 'three';
+import { Line2 } from 'three/addons/lines/Line2.js';
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { toon } from '../world/materials.js';
+import { uiScale } from '../ui/scale.js';
 import { waveHeight } from '../world/water.js';
 import { waterDepthAt, shoreDistance } from '../world/terrain.js';
 import { DOCK_SOLIDS } from '../world/layout.js';
@@ -63,10 +67,11 @@ export class Fishing {
     this.bobVel = new THREE.Vector3();
     this.bobDip = 0;
 
-    const lineGeo = new THREE.BufferGeometry();
-    lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LINE_POINTS * 3), 3));
-    this.lineMat = new THREE.LineBasicMaterial({ color: '#f4efe2', transparent: true, opacity: 0.9 });
-    this.line = new THREE.Line(lineGeo, this.lineMat);
+    // screen-space thick line so the fishing line reads at any resolution
+    this.lineGeo = new LineGeometry();
+    this.lineGeo.setPositions(new Float32Array(LINE_POINTS * 3));
+    this.lineMat = new LineMaterial({ color: '#f4efe2', linewidth: 2, transparent: true, opacity: 0.95, worldUnits: false });
+    this.line = new Line2(this.lineGeo, this.lineMat);
     this.line.frustumCulled = false;
     scene.add(this.line);
 
@@ -164,6 +169,26 @@ export class Fishing {
     return !DOCK_SOLIDS.some((r) => p.x > r.minX - 0.3 && p.x < r.maxX + 0.3 && p.z > r.minZ - 0.3 && p.z < r.maxZ + 0.3);
   }
 
+  // faint dotted guide on the water: cast direction out to the rod's max range
+  showAimGuide(t) {
+    const range = this.game.gear().rod.castRange;
+    const o = this.castOrigin();
+    const n = 12;
+    const m = new THREE.Matrix4();
+    let shown = 0;
+    for (let i = 0; i < n; i++) {
+      const d = MIN_CAST + ((range - MIN_CAST) * i) / (n - 1);
+      const x = o.x + this.aim.dir.x * d, z = o.z + this.aim.dir.z * d;
+      if (waterDepthAt(x, z) < 0.2) continue;
+      const s = i === n - 1 ? 2.2 : 1 + 0.25 * Math.sin(t * 4 - i * 0.6);
+      m.makeScale(s, 0.3, s).setPosition(x, waveHeight(x, z, t) + 0.03, z);
+      this.dots.setMatrixAt(shown++, m);
+    }
+    this.dots.count = shown;
+    this.dots.material.opacity = 0.4;
+    this.dots.instanceMatrix.needsUpdate = true;
+  }
+
   showArc(from, to, visible) {
     if (!visible) {
       this.dots.count = 0;
@@ -181,6 +206,7 @@ export class Fishing {
       this.dots.setMatrixAt(i, m);
     }
     this.dots.count = n;
+    this.dots.material.opacity = 0.75;
     this.dots.instanceMatrix.needsUpdate = true;
   }
 
@@ -202,9 +228,10 @@ export class Fishing {
         this.dangle(dt, tip);
         this.reticle.visible = false;
         this.showArc(null, null, false);
-        if (!canFish) break;
+        if (!canFish || input.mouse.right) break;
         this.updateAim();
         player.aimHeading = Math.atan2(this.aim.dir.x, this.aim.dir.z);
+        this.showAimGuide(t);
         if (input.mouse.leftPressed && !g.uiBlocking()) {
           this.setState('charging');
           this.power = 0;
@@ -509,6 +536,11 @@ export class Fishing {
       world.particles.splash(this.fishPos.x, this.fishPos.z, running ? 0.6 : 0.35);
       world.water.addRipple(this.fishPos.x, this.fishPos.z, running ? 0.9 : 0.5);
     }
+    // fish breaches when it starts a run
+    if (running && !this.wasRunning && (this.hooked.species.rarity !== 'common' || Math.random() < 0.4)) this.startBreach();
+    this.wasRunning = running;
+    this.updateBreach(dt, t);
+
     this.creakT -= dt;
     if (r.tension > 0.7 && this.creakT <= 0) {
       this.creakT = 0.25;
@@ -516,7 +548,51 @@ export class Fishing {
     }
   }
 
+  startBreach() {
+    const { world, audio } = this.game;
+    if (!this.fightMesh) {
+      this.fightMesh = createFishMesh(this.hooked.species);
+      this.game.scene.add(this.fightMesh);
+    }
+    const away = Math.atan2(this.fishPos.x - this.homePos.x, this.fishPos.z - this.homePos.z);
+    this.breach = { t: 0, dur: 0.75 + this.hooked.species.size * 0.25, dir: away + (Math.random() - 0.5) * 1.6, h: 0.7 + this.hooked.species.size * 0.6 };
+    world.particles.splash(this.fishPos.x, this.fishPos.z, 1);
+    world.water.addRipple(this.fishPos.x, this.fishPos.z, 1.3);
+    audio.splash(0.9);
+  }
+
+  updateBreach(dt, t) {
+    const b = this.breach;
+    if (!b || !this.fightMesh) return;
+    b.t += dt;
+    const k = Math.min(1, b.t / b.dur);
+    const m = this.fightMesh;
+    m.visible = true;
+    m.position.set(this.fishPos.x + Math.sin(b.dir) * (k - 0.5) * 1.2, Math.sin(k * Math.PI) * b.h - 0.15, this.fishPos.z + Math.cos(b.dir) * (k - 0.5) * 1.2);
+    m.rotation.set(-Math.cos(k * Math.PI) * 1.0, b.dir, Math.sin(t * 20) * 0.3);
+    animateFish(m, t, 1, 1);
+    this.shadowOpacity *= 0.9;
+    if (k >= 1) {
+      const { world, audio } = this.game;
+      world.particles.splash(m.position.x, m.position.z, 1.1);
+      world.water.addRipple(m.position.x, m.position.z, 1.4);
+      audio.splash(1);
+      m.visible = false;
+      this.breach = null;
+    }
+  }
+
+  clearFightMesh() {
+    if (this.fightMesh) {
+      this.game.scene.remove(this.fightMesh);
+      this.fightMesh = null;
+    }
+    this.breach = null;
+    this.wasRunning = false;
+  }
+
   onReelEnd(result) {
+    this.clearFightMesh();
     const g = this.game;
     if (result === 'caught') {
       this.setState('landing');
@@ -536,6 +612,8 @@ export class Fishing {
       g.audio.snap();
       g.cam.addShake(0.8);
       g.ui.toast('SNAP! The line broke...', 'bad', 2200);
+      g.save.data.stats.snapped++;
+      g.save.write();
       g.cam.mode = g.player.mode === 'boat' ? 'boat' : 'follow';
       this.fleeing = true;
       this.bobPos.copy(this.tipWorld(new THREE.Vector3()));
@@ -640,7 +718,8 @@ export class Fishing {
   }
 
   updateLine(tip, t) {
-    const pos = this.line.geometry.attributes.position;
+    const seg = this.lineGeo.attributes.instanceStart.data;
+    const arr = seg.array;
     const show = this.state !== 'snapped' && this.state !== 'show' && this.state !== 'landing';
     this.line.visible = show;
     if (!show) return;
@@ -651,15 +730,22 @@ export class Fishing {
     else if (['waiting', 'nibble'].includes(this.state)) sag = dist * 0.09;
     else if (this.state === 'bite') sag = dist * 0.03;
     else if (this.state === 'reeling') sag = dist * 0.035 * (1 - Math.min(1, this.rhythm.tension * 1.3));
+    // segments are stored as [start xyz, end xyz] pairs
+    let px = 0, py = 0, pz = 0;
     for (let i = 0; i < LINE_POINTS; i++) {
       const k = i / (LINE_POINTS - 1);
-      let x = tip.x + (end.x - tip.x) * k;
+      const x = tip.x + (end.x - tip.x) * k;
       let y = tip.y + (end.y - tip.y) * k - Math.sin(k * Math.PI) * sag;
-      let z = tip.z + (end.z - tip.z) * k;
+      const z = tip.z + (end.z - tip.z) * k;
       if (sag > 0 && k > 0.05) y = Math.max(y, waveHeight(x, z, t) + 0.005);
-      pos.setXYZ(i, x, y, z);
+      if (i > 0) arr.set([px, py, pz, x, y, z], (i - 1) * 6);
+      px = x;
+      py = y;
+      pz = z;
     }
-    pos.needsUpdate = true;
+    seg.needsUpdate = true;
+    this.lineMat.resolution.set(innerWidth, innerHeight);
+    this.lineMat.linewidth = 2.2 * uiScale();
     const tension = this.state === 'reeling' ? this.rhythm.tension : 0;
     this.lineMat.color.set(tension > 0.72 ? '#ffb3a8' : this.game.gear().line.color);
   }

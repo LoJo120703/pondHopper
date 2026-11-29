@@ -42,3 +42,42 @@ export function addWind(material, strength = 0.08, speed = 1) {
   material.customProgramCacheKey = () => `wind-${strength}-${speed}`;
   return material;
 }
+
+// Inverted-hull cartoon outline: back faces pushed out along their normals.
+const outlineMats = new Map();
+export function outlineMaterial(thickness = 0.012, color = '#3b2a1d') {
+  const key = `${thickness}-${color}`;
+  if (outlineMats.has(key)) return outlineMats.get(key);
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: { uColor: { value: new THREE.Color(color) }, uThickness: { value: thickness } },
+    vertexShader: /* glsl */ `
+      uniform float uThickness;
+      void main() {
+        vec3 p = position + normal * uThickness;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      void main() {
+        gl_FragColor = vec4(uColor, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+  outlineMats.set(key, m);
+  return m;
+}
+
+// Adds an outline shell to every mesh under root (skips ones flagged noOutline).
+export function addOutlines(root, thickness = 0.012, color) {
+  const meshes = [];
+  root.traverse((o) => {
+    if (o.isMesh && !o.userData.noOutline && !o.userData.isOutline) meshes.push(o);
+  });
+  for (const m of meshes) {
+    const s = new THREE.Mesh(m.geometry, outlineMaterial(thickness, color));
+    s.userData.isOutline = true;
+    s.castShadow = false;
+    m.add(s);
+  }
+}

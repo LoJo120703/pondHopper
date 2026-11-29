@@ -65,9 +65,60 @@ function createDragonfly() {
   return g;
 }
 
+function softDot() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.35, 'rgba(255,250,220,0.6)');
+  grd.addColorStop(1, 'rgba(255,240,200,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Pollen / dust motes drifting in the warm light around the player.
+function createMotes() {
+  const N = 260;
+  const R = 22;
+  const pos = new Float32Array(N * 3);
+  const seeds = [];
+  for (let i = 0; i < N; i++) {
+    seeds.push({ x: (Math.random() - 0.5) * 2 * R, y: 0.3 + Math.random() * 4.5, z: (Math.random() - 0.5) * 2 * R, p: Math.random() * 100, s: 0.2 + Math.random() * 0.5 });
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({ size: 0.09, map: softDot(), color: '#fff3c4', transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.renderOrder = 3;
+  return {
+    points,
+    update(t, focus) {
+      for (let i = 0; i < N; i++) {
+        const s = seeds[i];
+        // wrap motes around the player so there are always some nearby
+        let x = s.x + Math.sin(t * 0.13 * s.s + s.p) * 2.2 + t * 0.25 * s.s;
+        let z = s.z + Math.cos(t * 0.11 * s.s + s.p * 1.3) * 2.2;
+        x = ((((x - focus.x) % (2 * R)) + 3 * R) % (2 * R)) - R + focus.x;
+        z = ((((z - focus.z) % (2 * R)) + 3 * R) % (2 * R)) - R + focus.z;
+        pos[i * 3] = x;
+        pos[i * 3 + 1] = s.y + focus.y + Math.sin(t * 0.4 * s.s + s.p) * 0.4;
+        pos[i * 3 + 2] = z;
+      }
+      geo.attributes.position.needsUpdate = true;
+    },
+  };
+}
+
 export function createAmbient(scene, water, particles) {
   const group = new THREE.Group();
   scene.add(group);
+  const motes = createMotes();
+  group.add(motes.points);
 
   // birds circling high over the pond
   const birds = [];
@@ -128,6 +179,7 @@ export function createAmbient(scene, water, particles) {
     },
     // keepAway: point to steer shadows away from (e.g. the bobber when not biting)
     update(dt, t, focus) {
+      if (focus) motes.update(t, focus);
       birds.forEach((b) => {
         const u = b.userData;
         u.a += dt * u.s;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toon } from '../world/materials.js';
+import { toon, addOutlines } from '../world/materials.js';
 import { damp } from '../util/noise.js';
 
 // Chunky low-poly person built from primitives. Faces +z. Feet at y = 0.
@@ -67,12 +67,16 @@ export function createCharacter(look = {}) {
   neck.add(head);
   head.add(mesh(new THREE.SphereGeometry(0.2, 16, 12), mats.skin));
   head.add(mesh(new THREE.SphereGeometry(0.045, 8, 6), mats.skin, 0, -0.01, 0.2));
+  const eyes = [];
   for (const sx of [-1, 1]) {
     const eye = mesh(new THREE.SphereGeometry(0.026, 8, 6), mats.eye, sx * 0.075, 0.035, 0.18);
     eye.scale.y = 1.3;
+    eye.userData.noOutline = true;
     head.add(eye);
+    eyes.push(eye);
     const cheek = mesh(new THREE.SphereGeometry(0.035, 8, 6), mats.cheek, sx * 0.12, -0.04, 0.155);
     cheek.scale.set(1, 0.6, 0.4);
+    cheek.userData.noOutline = true;
     head.add(cheek);
     head.add(mesh(new THREE.SphereGeometry(0.045, 8, 6), mats.skin, sx * 0.195, 0, 0));
   }
@@ -118,6 +122,10 @@ export function createCharacter(look = {}) {
     arms.push({ shoulder, elbow, hand });
   }
 
+  addOutlines(root, 0.013);
+  let blinkIn = 2 + Math.random() * 3;
+  let blinkT = 0;
+
   // pose = target joint angles, blended every frame
   const pose = {
     lShoulderX: 0, lShoulderZ: 0.08, lElbowX: -0.15,
@@ -137,6 +145,13 @@ export function createCharacter(look = {}) {
     // Blend current joints toward pose. speed is a damping rate.
     apply(dt, speed = 12) {
       for (const k in pose) cur[k] = damp(cur[k], pose[k], speed, dt);
+      blinkIn -= dt;
+      if (blinkIn <= 0) {
+        blinkT = 0.13;
+        blinkIn = 2.2 + Math.random() * 3.5;
+      }
+      blinkT = Math.max(0, blinkT - dt);
+      eyes.forEach((e) => (e.scale.y = blinkT > 0 ? 0.15 : 1.3));
       arms[0].shoulder.rotation.set(cur.lShoulderX, 0, cur.lShoulderZ);
       arms[0].elbow.rotation.x = cur.lElbowX;
       arms[1].shoulder.rotation.set(cur.rShoulderX, 0, cur.rShoulderZ);

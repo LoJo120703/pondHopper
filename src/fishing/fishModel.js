@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toon } from '../world/materials.js';
+import { toon, addOutlines } from '../world/materials.js';
 import { valueNoise } from '../util/noise.js';
 
 // Body proportions per silhouette (half-extents of a unit-length fish).
@@ -89,6 +89,7 @@ export function createFishMesh(sp) {
   const body = new THREE.Mesh(geo, toon(0xffffff, { vertexColors: true }));
   body.castShadow = true;
   root.add(body);
+  addOutlines(body, 0.018);
 
   // tail pivots at the back so it can wag
   const tail = new THREE.Group();
