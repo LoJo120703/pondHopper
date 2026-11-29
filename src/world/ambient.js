@@ -97,6 +97,11 @@ function createMotes() {
   points.renderOrder = 3;
   return {
     points,
+    setColor(c, night) {
+      mat.color.copy(c);
+      mat.size = 0.09 + night * 0.07;
+      mat.opacity = 0.85 + night * 0.15;
+    },
     update(t, focus) {
       for (let i = 0; i < N; i++) {
         const s = seeds[i];
@@ -174,6 +179,9 @@ export function createAmbient(scene, water, particles) {
 
   return {
     group,
+    setMoteColor(c, night) {
+      motes.setColor(c, night);
+    },
     setChimney(v) {
       chimney = v;
     },

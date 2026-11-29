@@ -10,6 +10,7 @@ import { createCharacter } from '../actors/character.js';
 import { DOCK, PLATFORM, SHACK } from './layout.js';
 import { heightAt } from './terrain.js';
 import { damp } from '../util/noise.js';
+import { sampleDay, lightDirAt } from './daycycle.js';
 
 // Golden late-afternoon palette.
 export const PALETTE = {
@@ -61,17 +62,16 @@ export function createWorld(scene) {
   const water = createWater(PALETTE, sunDir);
   scene.add(water.mesh);
   // painted dock shadow on the water (the water shader doesn't sample shadow maps)
-  water.setShadowRects(
-    [
-      { minX: -DOCK.width / 2, maxX: DOCK.width / 2, minZ: DOCK.zEnd, maxZ: DOCK.zLand },
-      { minX: -PLATFORM.width / 2, maxX: PLATFORM.width / 2, minZ: PLATFORM.zMin, maxZ: PLATFORM.zMax },
-    ],
-    { x: -sunDir.x / sunDir.y * 0.9, y: -sunDir.z / sunDir.y * 0.9 },
-  );
+  const dockShadowRects = [
+    { minX: -DOCK.width / 2, maxX: DOCK.width / 2, minZ: DOCK.zEnd, maxZ: DOCK.zLand },
+    { minX: -PLATFORM.width / 2, maxX: PLATFORM.width / 2, minZ: PLATFORM.zMin, maxZ: PLATFORM.zMax },
+  ];
+  water.setShadowRects(dockShadowRects, { x: -sunDir.x / sunDir.y * 0.9, y: -sunDir.z / sunDir.y * 0.9 });
 
   const props = createProps();
   scene.add(props.group);
-  scene.add(createDock());
+  const dock = createDock();
+  scene.add(dock);
   const shack = createShack();
   scene.add(shack.group);
 
@@ -103,6 +103,41 @@ export function createWorld(scene) {
     particles,
     ambient,
     gil,
+    // Apply the time-of-day palette everywhere. Returns the exposure to use.
+    setTime(dayT) {
+      const p = sampleDay(dayT);
+      lightDirAt(dayT, sunDir);
+      scene.fog.color.copy(p.fog);
+      scene.background.copy(p.horizon);
+      hemi.color.copy(p.hemiSky);
+      hemi.groundColor.copy(p.hemiGround);
+      hemi.intensity = p.hemiI;
+      sun.color.copy(p.sun);
+      sun.intensity = p.sunI;
+      const su = sky.material.uniforms;
+      su.uTop.value.copy(p.skyTop);
+      su.uMid.value.copy(p.skyMid);
+      su.uHorizon.value.copy(p.horizon);
+      su.uGround.value.copy(p.skyGround);
+      su.uSunColor.value.copy(p.sun);
+      su.uSunDir.value.copy(sunDir);
+      su.uStars.value = p.stars;
+      const wu = water.uniforms;
+      wu.uShallow.value.copy(p.waterShallow);
+      wu.uMid.value.copy(p.waterMid);
+      wu.uDeep.value.copy(p.waterDeep);
+      wu.uSky.value.copy(p.waterSky);
+      wu.uSunColor.value.copy(p.sun).multiplyScalar(Math.min(1, p.sunI / 1.5) * 0.8 + 0.2);
+      wu.uSunDir.value.copy(sunDir);
+      const lift = Math.max(sunDir.y, 0.25);
+      const off = { x: Math.max(-3, Math.min(3, (-sunDir.x / lift) * 0.9)), y: Math.max(-3, Math.min(3, (-sunDir.z / lift) * 0.9)) };
+      water.setShadowRects(dockShadowRects, off);
+      dock.userData.lamp.intensity = p.lamp;
+      shack.light.intensity = 1.5 + p.lamp;
+      ambient.setMoteColor(p.motes, p.stars);
+      this.dayName = p.name;
+      return p.exposure;
+    },
     update(dt, t, camera, focus) {
       sky.position.copy(camera.position);
       clouds.update(dt);

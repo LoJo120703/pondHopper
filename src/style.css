@@ -48,7 +48,9 @@ button { font-family: var(--font); cursor: pointer; }
 .money-delta.show { opacity: 1; transform: translateY(0); }
 .money-delta.up { color: #2f9e5c; }
 .money-delta.down { color: var(--red); }
-.area-chip { font-weight: 600; font-size: 14px; padding: 3px 12px; border-radius: 999px; background: rgba(255, 248, 234, 0.82); border: 2px solid rgba(74, 54, 38, 0.5); }
+.clock-name { color: var(--ink-soft); }
+.clock-icon { display: inline-flex; }
+.area-chip { display: flex; align-items: center; gap: 5px; font-weight: 600; font-size: 14px; padding: 3px 12px; border-radius: 999px; background: rgba(255, 248, 234, 0.82); border: 2px solid rgba(74, 54, 38, 0.5); }
 .hud-tr { position: absolute; top: 18px; right: 18px; display: flex; gap: 10px; }
 .hud-btn {
   pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 16px; background: var(--cream);

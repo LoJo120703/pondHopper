@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../util/noise.js';
 import { part, merge } from '../util/geo.js';
-import { toon } from './materials.js';
+import { toon, sharedUniforms } from './materials.js';
 
 export function createSky(palette, sunDir) {
   const geo = new THREE.SphereGeometry(800, 32, 16);
@@ -16,6 +16,8 @@ export function createSky(palette, sunDir) {
       uGround: { value: new THREE.Color(palette.skyGround) },
       uSunColor: { value: new THREE.Color(palette.sun) },
       uSunDir: { value: sunDir.clone() },
+      uStars: { value: 0 },
+      uTime: sharedUniforms.uTime,
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -27,7 +29,9 @@ export function createSky(palette, sunDir) {
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uTop, uMid, uHorizon, uGround, uSunColor, uSunDir;
+      uniform float uStars, uTime;
       varying vec3 vDir;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       void main() {
         vec3 d = normalize(vDir);
         float h = d.y;
@@ -37,6 +41,17 @@ export function createSky(palette, sunDir) {
         float sd = dot(d, normalize(uSunDir));
         col += uSunColor * (pow(max(sd, 0.0), 10.0) * 0.22 + pow(max(sd, 0.0), 90.0) * 0.45);
         col = mix(col, vec3(1.0, 0.97, 0.88) * 1.5, smoothstep(0.9982, 0.999, sd));
+        if (uStars > 0.0 && h > 0.0) {
+          vec2 suv = vec2(atan(d.z, d.x) * 90.0, asin(d.y) * 90.0);
+          vec2 cell = floor(suv);
+          float r = hash(cell);
+          if (r > 0.985) {
+            vec2 off = vec2(hash(cell + 7.1), hash(cell + 3.3)) - 0.5;
+            float dist = length(fract(suv) - 0.5 - off * 0.6);
+            float tw = 0.6 + 0.4 * sin(uTime * (1.5 + r * 3.0) + r * 50.0);
+            col += vec3(0.95, 0.97, 1.0) * smoothstep(0.12, 0.0, dist) * uStars * tw * smoothstep(0.0, 0.25, h) * 1.6;
+          }
+        }
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

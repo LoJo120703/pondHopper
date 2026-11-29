@@ -21,6 +21,7 @@ import { Panels } from './ui/panels.js';
 import { applyUiScale } from './ui/scale.js';
 import { GEAR_BY_ID } from './data/gear.js';
 import { FISH_BY_ID } from './data/fish.js';
+import { DAY_LENGTH, isNight } from './world/daycycle.js';
 
 // Soft vignette + gentle warm grade on top of the final image.
 const GradeShader = {
@@ -124,6 +125,8 @@ class Game {
     addEventListener('resize', () => this.resize());
     this.mode = 'title';
     this.time = 0;
+    this.dayT = s.timeOfDay ?? 0.45;
+    this.saveTimer = 0;
     this.clock = new THREE.Clock();
     this.panels.show('title');
     document.getElementById('loading').classList.add('done');
@@ -141,6 +144,10 @@ class Game {
   }
 
   // ---------- state helpers used by other systems ----------
+  isNight() {
+    return isNight(this.dayT);
+  }
+
   gear() {
     const e = this.save.data.equipped;
     return { rod: GEAR_BY_ID[e.rod], reel: GEAR_BY_ID[e.reel], line: GEAR_BY_ID[e.line], lure: GEAR_BY_ID[e.lure] };
@@ -335,6 +342,15 @@ class Game {
     const t = this.time;
     sharedUniforms.uTime.value = t;
     const { input, player, boat, fishing, cam, world } = this;
+    this.dayT = (this.dayT + dt / DAY_LENGTH) % 1;
+    this.renderer.toneMappingExposure = world.setTime(this.dayT);
+    this.ui.setClock(world.dayName, this.dayT);
+    this.saveTimer += dt;
+    if (this.saveTimer > 10 && this.mode === 'play') {
+      this.saveTimer = 0;
+      this.save.data.timeOfDay = this.dayT;
+      this.save.write();
+    }
 
     if (this.mode === 'title') {
       const a = t * 0.04;

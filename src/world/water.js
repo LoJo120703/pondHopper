@@ -147,7 +147,7 @@ const fragmentShader = /* glsl */ `
     vec3 col = mix(base, uSky, clamp(fres * 1.15, 0.0, 0.7));
 
     float cMask = 1.0 - smoothstep(0.2, 2.4, depth);
-    if (cMask > 0.01) col += vec3(0.75, 0.95, 0.9) * caustic(p * 0.8 + vec2(h0, hx) * 0.9, t * 0.7) * cMask * 0.17;
+    if (cMask > 0.01) col += vec3(0.75, 0.95, 0.9) * caustic(p * 0.8 + vec2(h0, hx) * 0.9, t * 0.7) * cMask * 0.17 * min(1.0, length(uSunColor) * 0.65);
 
     // soft lighter drifting patches
     float patchN = surf(p * 0.45 + 7.0, t * 0.5);

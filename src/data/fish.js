@@ -66,7 +66,7 @@ export const POND_FISH = [
 export const FISH_BY_ID = Object.fromEntries(POND_FISH.map((f) => [f.id, f]));
 
 // out = metres from shore at the bobber. hotspot adds a rare-leaning boost.
-export function pickFish(out, lure, hotspot, rng = Math.random) {
+export function pickFish(out, lure, hotspot, night = false, rng = Math.random) {
   const outFactor = {
     common: Math.max(0.35, 1.3 - out * 0.022),
     uncommon: 0.7 + Math.min(out, 30) * 0.02,
@@ -77,6 +77,8 @@ export function pickFish(out, lure, hotspot, rng = Math.random) {
   const weights = RARITY_ORDER.map((r) => {
     let w = RARITIES[r].weight * outFactor[r] * (lure.rarityMult?.[r] ?? 1);
     if (hotspot && r !== 'common') w *= 1.8;
+    // whiskered bottom-feeders come up to feed after dark
+    if (night && (r === 'rare' || r === 'legendary')) w *= 1.7;
     const pool = POND_FISH.filter((f) => f.rarity === r && f.minOut <= out);
     return pool.length ? w : 0;
   });

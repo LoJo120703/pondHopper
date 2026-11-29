@@ -391,7 +391,7 @@ export class Fishing {
     const p = this.castTo;
     const out = Math.max(0, shoreDistance(p.x, p.z));
     const hot = hotspotAt(p.x, p.z);
-    this.hooked = pickFish(out, gear.lure, hot);
+    this.hooked = pickFish(out, gear.lure, hot, this.game.isNight());
     this.hooked.hotspot = hot;
     const rarityWait = { common: 0, uncommon: 0.8, rare: 1.6, epic: 2.4, legendary: 3.2 }[this.hooked.species.rarity];
     this.waitTimer = (2.6 + Math.random() * 4.5 + rarityWait) * gear.lure.waitMult * (this.perfectCast ? 0.6 : 1) + (spooked ? 1.5 : 0);

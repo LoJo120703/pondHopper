@@ -18,7 +18,7 @@ export class HUD {
       <div id="hud" class="hidden">
         <div class="hud-tl">
           <div class="money pill">${coinSVG}<span class="money-val">0</span><span class="money-delta"></span></div>
-          <div class="area-chip">Willow Pond</div>
+          <div class="area-chip"><span class="clock-icon"></span><span>Willow Pond</span><span class="clock-name"></span></div>
         </div>
         <div class="hud-tr">
           <button class="hud-btn" data-act="log" title="Fish log (Tab)">${fishIconSmall()}<span>Fish Log</span><kbd>Tab</kbd></button>
@@ -82,6 +82,18 @@ export class HUD {
     strip.innerHTML = ['rod', 'reel', 'line', 'lure']
       .map((slot) => `<div class="gear-chip" title="${gear[slot].name}">${gearSVG(slot, gear[slot].color, 30)}<span>${gear[slot].name}</span></div>`)
       .join('');
+  }
+
+  setClock(name, t) {
+    if (name === this._clockName) return;
+    this._clockName = name;
+    const night = t > 0.7 || t < 0.02;
+    this.$('.clock-icon').innerHTML = night
+      ? '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M13 3a7 7 0 1 0 4 12A6 6 0 0 1 13 3z" fill="#ffe79a" stroke="#6b4a2e" stroke-width="1.5"/></svg>'
+      : '<svg viewBox="0 0 20 20" width="16" height="16"><circle cx="10" cy="10" r="4.5" fill="#ffc83d" stroke="#6b4a2e" stroke-width="1.5"/><g stroke="#e0a020" stroke-width="1.8" stroke-linecap="round"><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M4 4l1.4 1.4M14.6 14.6 16 16M4 16l1.4-1.4M14.6 5.4 16 4"/></g></svg>';
+    this.$('.clock-name').textContent = '· ' + name;
+    if (night && this._wasNight === false) this.toast('Night falls... catfish are on the prowl', 'info', 3200);
+    this._wasNight = night;
   }
 
   setMapAvailable(v) {

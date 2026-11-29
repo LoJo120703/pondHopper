@@ -72,7 +72,10 @@ export function createDock() {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   group.add(mesh);
-  group.add(createDockProps());
+  const props = createDockProps();
+  group.add(props);
+  group.userData.lamp = props.userData.lamp;
+  group.userData.glass = props.userData.glass;
   return group;
 }
 
@@ -125,9 +128,11 @@ function createDockProps() {
   const glass = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.2, 0.17), new THREE.MeshBasicMaterial({ color: '#ffd27a' }));
   glass.position.set(lpx + 0.5, ly + 2.12, lpz);
   group.add(glass);
-  const lamp = new THREE.PointLight('#ffcf7a', 2.5, 7, 1.6);
+  const lamp = new THREE.PointLight('#ffcf7a', 0, 9, 1.6);
   lamp.position.copy(glass.position);
   group.add(lamp);
+  group.userData.lamp = lamp;
+  group.userData.glass = glass;
 
   // two-faced sign so the arrow reads correctly (and points the right way) from both sides
   const arrow = new THREE.Group();
@@ -313,5 +318,6 @@ export function createShack() {
     floorY,
     chimneyLocal: new THREE.Vector3(w / 2 - 0.9, roofTop + 0.6, -0.7),
     counterLocal: new THREE.Vector3(0, floorY, d / 2 - 0.7),
+    light: warm,
   };
 }
