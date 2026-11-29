@@ -10,15 +10,15 @@ export const GEAR = {
   ],
   reel: [
     { id: 'reel_rusty', name: 'Rusty Spincast', price: 0, window: 1.0, color: '#8f8a80', desc: 'Squeaks a bit. Still turns.' },
-    { id: 'reel_spinning', name: 'Spinning Reel', price: 50, window: 1.15, color: '#4aa3ff', desc: 'Smooth action, a little more room on timing.' },
-    { id: 'reel_baitcaster', name: 'Baitcaster', price: 160, window: 1.3, color: '#59cd90', desc: 'Precise drag. Wider sweet spot on every note.' },
-    { id: 'reel_precision', name: 'Precision Reel', price: 400, window: 1.5, color: '#ffb627', desc: 'Buttery bearings. Timing has never felt so easy.' },
+    { id: 'reel_spinning', name: 'Spinning Reel', price: 50, window: 1.12, color: '#4aa3ff', desc: 'Smooth action, a little more room on timing.' },
+    { id: 'reel_baitcaster', name: 'Baitcaster', price: 160, window: 1.25, color: '#59cd90', desc: 'Precise drag. Wider sweet spot on every note.' },
+    { id: 'reel_precision', name: 'Precision Reel', price: 400, window: 1.4, color: '#ffb627', desc: 'Buttery bearings. Timing has never felt so easy.' },
   ],
   line: [
     { id: 'line_old', name: 'Old Mono', price: 0, strength: 1.0, color: '#e6e1d3', desc: 'Found in a drawer. Handle with care.' },
-    { id: 'line_fresh', name: 'Fresh Mono', price: 40, strength: 1.2, color: '#bfe6ff', desc: 'New spool, less snapping.' },
-    { id: 'line_braid', name: 'Braided Line', price: 140, strength: 1.45, color: '#7fd17a', desc: 'Tough woven line. Shrugs off mistakes.' },
-    { id: 'line_fluoro', name: 'Fluoro Pro', price: 380, strength: 1.75, color: '#ff9fc4', desc: 'Nearly unbreakable. Fight anything.' },
+    { id: 'line_fresh', name: 'Fresh Mono', price: 40, strength: 1.15, color: '#bfe6ff', desc: 'New spool, less snapping.' },
+    { id: 'line_braid', name: 'Braided Line', price: 140, strength: 1.3, color: '#7fd17a', desc: 'Tough woven line. Shrugs off mistakes.' },
+    { id: 'line_fluoro', name: 'Fluoro Pro', price: 380, strength: 1.5, color: '#ff9fc4', desc: 'Nearly unbreakable. Fight anything.' },
   ],
   lure: [
     { id: 'lure_bread', name: 'Bread Ball', price: 0, waitMult: 1.0, rarityMult: { common: 1.4, uncommon: 0.8, rare: 0.6, epic: 0.5, legendary: 0.5 }, color: '#f2dca0', desc: 'Panfish love it. Nothing fancy bites.' },
@@ -48,8 +48,8 @@ export const GEAR_BY_ID = Object.fromEntries(Object.values(GEAR).flat().map((g) 
 export function gearStat(slot, item) {
   switch (slot) {
     case 'rod': return { label: 'Cast range', value: `${item.castRange} m`, n: item.castRange / 34 };
-    case 'reel': return { label: 'Timing window', value: `${Math.round(item.window * 100)}%`, n: item.window / 1.5 };
-    case 'line': return { label: 'Line strength', value: `${Math.round(item.strength * 100)}%`, n: item.strength / 1.75 };
+    case 'reel': return { label: 'Timing window', value: `${Math.round(item.window * 100)}%`, n: item.window / 1.4 };
+    case 'line': return { label: 'Line strength', value: `${Math.round(item.strength * 100)}%`, n: item.strength / 1.5 };
     case 'lure': {
       const best = Object.entries(item.rarityMult).sort((a, b) => b[1] - a[1])[0][0];
       return { label: 'Attracts', value: best[0].toUpperCase() + best.slice(1), n: 1 / item.waitMult - 0.4 };

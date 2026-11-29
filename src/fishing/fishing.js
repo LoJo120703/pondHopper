@@ -523,7 +523,8 @@ export class Fishing {
       const sp = this.hooked.species;
       this.caughtMesh = createFishMesh(sp);
       // a touch bigger than life so it reads on screen
-      this.caughtMesh.scale.setScalar(sp.size * (1.35 + this.hooked.sizeT * 0.3));
+      this.caughtMesh.scale.setScalar(Math.min(1.5, sp.size * (1.35 + this.hooked.sizeT * 0.3)));
+      g.cam.showDist = 2.6 + this.caughtMesh.scale.x * 2.2;
       g.scene.add(this.caughtMesh);
       this.landFrom = this.fishPos.clone().setY(0);
       g.audio.splash(1.2);

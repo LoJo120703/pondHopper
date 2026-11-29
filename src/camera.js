@@ -47,8 +47,8 @@ export class CameraRig {
       targetSide = 0.4;
     } else if (this.mode === 'show') {
       targetYaw = opts.showYaw ?? this.yaw;
-      targetDist = 3.4;
-      targetPitch = 0.14;
+      targetDist = this.showDist || 3.4;
+      targetPitch = 0.16 + (this.showDist || 3.4) * 0.02;
       targetSide = -0.35;
       targetHeight = 1.35;
     } else if (this.mode === 'boat') {

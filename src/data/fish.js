@@ -11,11 +11,11 @@ export const RARITY_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 
 // Rhythm tuning per tier. stamina = reel hits needed to land the fish.
 export const FIGHT = {
-  common: { bpm: 84, lead: 1.75, stamina: 9, tensionMiss: 0.16, runChance: 0.12, offbeat: 0.0, density: 0 },
-  uncommon: { bpm: 92, lead: 1.6, stamina: 13, tensionMiss: 0.17, runChance: 0.22, offbeat: 0.15, density: 1 },
-  rare: { bpm: 100, lead: 1.45, stamina: 17, tensionMiss: 0.18, runChance: 0.3, offbeat: 0.3, density: 2 },
-  epic: { bpm: 110, lead: 1.3, stamina: 22, tensionMiss: 0.19, runChance: 0.36, offbeat: 0.45, density: 3 },
-  legendary: { bpm: 122, lead: 1.15, stamina: 30, tensionMiss: 0.2, runChance: 0.42, offbeat: 0.55, density: 4 },
+  common: { bpm: 84, lead: 1.75, stamina: 9, tensionMiss: 0.16, runPressure: 0.05, runChance: 0.12, offbeat: 0.0, density: 0 },
+  uncommon: { bpm: 92, lead: 1.6, stamina: 13, tensionMiss: 0.165, runPressure: 0.06, runChance: 0.22, offbeat: 0.15, density: 1 },
+  rare: { bpm: 100, lead: 1.45, stamina: 17, tensionMiss: 0.19, runPressure: 0.08, runChance: 0.3, offbeat: 0.3, density: 2 },
+  epic: { bpm: 110, lead: 1.3, stamina: 22, tensionMiss: 0.225, runPressure: 0.1, runChance: 0.36, offbeat: 0.45, density: 3 },
+  legendary: { bpm: 122, lead: 1.15, stamina: 30, tensionMiss: 0.27, runPressure: 0.12, runChance: 0.42, offbeat: 0.55, density: 4 },
 };
 
 // minOut = metres from the shoreline before this fish shows up.

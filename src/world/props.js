@@ -332,7 +332,7 @@ function buildLilies(rng) {
 function buildRocks(rng) {
   const group = new THREE.Group();
   const geos = [0, 1, 2].map((i) => lumpify(new THREE.IcosahedronGeometry(1, 0), 0.5, i + 7));
-  const mat = toon(0xffffff, { flatShading: true });
+  const mat = toon(0xffffff); // non-indexed geometry already gives faceted normals
   const spots = [];
   for (let i = 0; i < 1200 && spots.length < 160; i++) {
     const th = rng() * Math.PI * 2;

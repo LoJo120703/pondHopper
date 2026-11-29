@@ -74,10 +74,10 @@ export class RhythmGame {
   }
 
   get perfectWin() {
-    return 0.055 * this.window;
+    return 0.045 * this.window;
   }
   get goodWin() {
-    return 0.125 * this.window;
+    return 0.11 * this.window;
   }
   get ratio() {
     return this.fight ? Math.min(1, this.progress / this.fight.stamina) : 0;
@@ -158,7 +158,7 @@ export class RhythmGame {
     n.jt = this.audio.now();
     if (n.dir > 0) {
       this.progress += j === 'perfect' ? 1 : 0.65;
-      this.tension -= j === 'perfect' ? 0.05 : 0.02;
+      this.tension -= j === 'perfect' ? 0.03 : 0;
     } else {
       this.tension -= 0.14;
     }
@@ -203,8 +203,8 @@ export class RhythmGame {
     const beat = Math.floor((now - this.startTime) / this.spb);
     if (beat >= 0 && beat < 4 && beat !== this.lastCountBeat) this.lastCountBeat = beat;
 
-    if (this.phaseAt(now) === 'run') this.tension += (0.05 * dt) / this.strength;
-    else this.tension -= 0.035 * dt;
+    if (this.phaseAt(now) === 'run') this.tension += (f.runPressure * dt) / this.strength;
+    else this.tension -= 0.02 * dt;
     this.tension = Math.max(0, this.tension);
     this.ringPulse = Math.max(0, this.ringPulse - dt * 5);
     this.notes = this.notes.filter((n) => n.t > now - 1.5);

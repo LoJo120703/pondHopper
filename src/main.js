@@ -128,6 +128,7 @@ class Game {
     this.panels.show('title');
     document.getElementById('loading').classList.add('done');
     window.__game = this;
+    this.fishById = FISH_BY_ID; // handy for automated checks
     renderer.setAnimationLoop(() => this.frame());
   }
 
