@@ -19,6 +19,9 @@ export class CameraRig {
     this.shake = 0;
     this.intro = null;
     this._v = new THREE.Vector3();
+    this._ray = new THREE.Ray();
+    this._hit = new THREE.Vector3();
+    this.obstacles = []; // Box3s the camera won't pass through
   }
 
   startIntro(duration = 3.6, from = null) {
@@ -87,6 +90,26 @@ export class CameraRig {
       py = sy + (py - sy) * e;
       pz = sz + (pz - sz) * e;
       if (k >= 1) this.intro = null;
+    }
+
+    // pull in front of solid things (the shack) instead of clipping into them
+    if (!this.intro && this.obstacles.length) {
+      this._ray.origin.set(tx, ty, tz);
+      this._v.set(px - tx, py - ty, pz - tz);
+      const len = this._v.length();
+      this._ray.direction.copy(this._v).divideScalar(len);
+      let hitDist = len;
+      for (const box of this.obstacles) {
+        if (box.containsPoint(this._ray.origin)) continue;
+        const hit = this._ray.intersectBox(box, this._hit);
+        if (hit) hitDist = Math.min(hitDist, hit.distanceTo(this._ray.origin));
+      }
+      if (hitDist < len) {
+        const d = Math.max(0.6, hitDist - 0.35);
+        px = tx + this._ray.direction.x * d;
+        py = ty + this._ray.direction.y * d;
+        pz = tz + this._ray.direction.z * d;
+      }
     }
 
     const floor = Math.max(heightAt(px, pz), 0) + 0.45;

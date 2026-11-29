@@ -32,6 +32,7 @@ export class HUD {
           <div class="power-track"><div class="power-sweet"></div><div class="power-fill"></div></div>
         </div>
         <div class="bite hidden"><span>!</span></div>
+        <div class="speech hidden"></div>
         <div class="toasts"></div>
         <div class="controls-hint"></div>
       </div>
@@ -147,6 +148,29 @@ export class HUD {
     const z = uiScale();
     b.style.left = `${(((_v.x + 1) / 2) * innerWidth) / z}px`;
     b.style.top = `${(((1 - _v.y) / 2) * innerHeight) / z}px`;
+  }
+
+  // little speech bubble anchored to a point in the world
+  speech(text, worldPos, camera) {
+    const s = this.$('.speech');
+    if (!text) {
+      s.classList.add('hidden');
+      this._speech = null;
+      return;
+    }
+    if (text !== this._speech) {
+      s.textContent = text;
+      this._speech = text;
+      s.classList.remove('hidden');
+      s.style.animation = 'none';
+      void s.offsetWidth;
+      s.style.animation = '';
+    }
+    _v.copy(worldPos).project(camera);
+    const z = uiScale();
+    s.style.left = `${(((_v.x + 1) / 2) * innerWidth) / z}px`;
+    s.style.top = `${(((1 - _v.y) / 2) * innerHeight) / z}px`;
+    s.style.visibility = _v.z < 1 ? 'visible' : 'hidden';
   }
 
   toast(text, kind = 'info', ms = 2000) {

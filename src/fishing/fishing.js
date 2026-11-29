@@ -374,7 +374,7 @@ export class Fishing {
     const p = this.castTo;
     if (!this.castValid) {
       audio.plop(0.5);
-      ui.toast("Too shallow there! Aim for open water.", 'warn', 1800);
+      ui.toast("Can't fish there! Aim for open water.", 'warn', 1800);
       this.retrieve();
       return;
     }

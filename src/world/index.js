@@ -79,6 +79,7 @@ export function createWorld(scene) {
   const gil = createCharacter({ shirt: '#4a7fb5', vest: '#e8dcc0', pants: '#5a4a3a', hat: 'cap', hatColor: '#e2574c', hatBand: '#c0392b', beard: '#e8e4dc', hair: '#d8d4cc', skin: '#e8b48c' });
   gil.root.position.copy(shack.counterLocal);
   gil.root.position.y = shack.floorY;
+  gil.root.scale.setScalar(1.12);
   gil.root.rotation.y = 0;
   shack.group.add(gil.root);
   gil.pose.rShoulderX = -0.4;
@@ -96,6 +97,7 @@ export function createWorld(scene) {
   let gilWave = 0;
 
   return {
+    shack,
     sun,
     sunDir,
     sky,

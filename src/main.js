@@ -88,6 +88,8 @@ class Game {
     this.player = new Player(this);
     this.boat = new Boat(this);
     this.cam = new CameraRig(this.camera);
+    this.world.shack.group.updateMatrixWorld(true);
+    this.cam.obstacles.push(new THREE.Box3().setFromObject(this.world.shack.group).expandByScalar(0.2));
     this.fishing = new Fishing(this);
 
     const uiRoot = document.getElementById('ui');
@@ -279,6 +281,25 @@ class Game {
     }
   }
 
+  // Gil calls out when you wander up to the shack.
+  updateGilSpeech() {
+    const gil = this.world.gil.root;
+    this._gilHead ??= new THREE.Vector3();
+    const head = gil.localToWorld(this._gilHead.set(0, 2.25, 0));
+    const d = Math.hypot(this.player.pos.x - head.x, this.player.pos.z - head.z);
+    const near = this.player.mode === 'foot' && d < 7 && !this.panels.open && this.fishing.state === 'idle';
+    if (near && !this._gilLine) {
+      const night = this.isNight();
+      const lines = night
+        ? ['Still up? The catfish sure are.', "Lantern's lit. Come on over!", "Night fishin' is the best fishin'."]
+        : this.save.data.stats.caught === 0
+          ? ['Howdy! New to the pond?', 'Hold to cast, then wait for the dunk!', "Come see what I've got!"]
+          : ['Back again? Nice!', 'Got some new tackle in!', 'Heard a big one splash out yonder.', 'Bring me something good!'];
+      this._gilLine = lines[Math.floor(Math.random() * lines.length)];
+    } else if (!near && d > 9) this._gilLine = null;
+    this.ui.speech(near ? this._gilLine : null, head, this.camera);
+  }
+
   // ---------- per-frame ----------
   handleInteractions() {
     const { input, player, boat, fishing, ui, panels } = this;
@@ -393,6 +414,7 @@ class Game {
     cam.update(dt, player.pos, camInput, opts);
 
     world.update(dt, t, this.camera, player.pos);
+    this.updateGilSpeech();
     this.ui.update(dt);
     this.audio.updateAmbience(dt);
     if (render) this.composer.render();
