@@ -190,6 +190,9 @@ export class Player {
     const s = this.fishingState;
     const rowingNow = this.mode === 'boat' && this.game.boat.rowing > 0.05 && s === 'idle';
     this.castFlick = damp(this.castFlick, 0, 6, dt);
+    // tip the rod back over the shoulder while charging, whip it forward on release
+    const rodTilt = s === 'charging' ? 2.45 - this.chargePower * 0.55 : 2.45 + Math.max(0, this.castFlick) * 0.5;
+    this.rod.root.rotation.x = damp(this.rod.root.rotation.x, rodTilt, s === 'charging' ? 10 : 18, dt);
     this.reelJerk = damp(this.reelJerk, 0, 10, dt);
     if (this.showing) {
       p.lShoulderX = p.rShoulderX = -1.25;
@@ -204,7 +207,7 @@ export class Player {
     if (rowingNow) return;
     if (s === 'charging') {
       const k = this.chargePower;
-      p.rShoulderX = -0.8 - k * 1.9;
+      p.rShoulderX = -0.8 - k * 1.35;
       p.rShoulderZ = -0.2 - k * 0.15;
       p.rElbowX = -0.9 - k * 0.5;
       if (this.mode !== 'boat') p.spineX = -0.1 * k;

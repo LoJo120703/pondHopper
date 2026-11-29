@@ -22,10 +22,16 @@ export class CameraRig {
     this._ray = new THREE.Ray();
     this._hit = new THREE.Vector3();
     this.obstacles = []; // Box3s the camera won't pass through
+    this.fov = camera.fov;
+    this.fovTarget = camera.fov;
   }
 
   startIntro(duration = 3.6, from = null) {
     this.intro = { t: 0, duration, from: from ? from.clone() : null };
+  }
+
+  kickFov(amount) {
+    this.fov += amount;
   }
 
   addShake(a) {
@@ -116,6 +122,13 @@ export class CameraRig {
     if (py < floor) py = floor;
     this.camera.position.set(px, py, pz);
     this.camera.lookAt(tx, ty - 0.1, tz);
+
+    // gentle FOV breathing for casts and catches
+    this.fov = damp(this.fov, this.fovTarget, 5, dt);
+    if (Math.abs(this.camera.fov - this.fov) > 0.01) {
+      this.camera.fov = this.fov;
+      this.camera.updateProjectionMatrix();
+    }
 
     if (this.shake > 0) {
       const s = this.shake * this.shake * 0.12;

@@ -260,8 +260,10 @@ export class Fishing {
         this.reticle.userData.ring.scale.setScalar(1 + Math.sin(t * 8) * 0.06);
         this.showArc(tip, land, true);
         ui.showPower(this.power);
+        g.cam.fovTarget = 52 - this.power * 4;
         if (input.mouse.rightPressed || !canFish) {
           ui.hidePower();
+          g.cam.fovTarget = 52;
           this.setState('idle');
         } else if (input.mouse.leftReleased || !input.mouse.left) {
           this.cast(tip, land.clone(), valid);
@@ -363,6 +365,8 @@ export class Fishing {
     this.reticle.visible = false;
     this.showArc(null, null, false);
     player.castFlick = 1;
+    this.game.cam.fovTarget = 52;
+    this.game.cam.kickFov(5 + this.power * 3);
     player.castHeading = Math.atan2(this.aim.dir.x, this.aim.dir.z);
     audio.whoosh();
     audio.zing(this.castDur);
@@ -474,6 +478,7 @@ export class Fishing {
     ui.toast('Hooked!', 'good', 900);
     audio.splash(0.8);
     cam.addShake(0.5);
+    cam.kickFov(3);
     world.particles.splash(this.bobPos.x, this.bobPos.z, 0.9);
     this.game.player.castFlick = -1;
     this.fishPos.copy(this.bobPos).setY(0);
@@ -607,6 +612,7 @@ export class Fishing {
       g.world.particles.splash(this.fishPos.x, this.fishPos.z, 1.3);
       g.world.water.addRipple(this.fishPos.x, this.fishPos.z, 1.5);
       g.cam.addShake(0.3);
+      g.cam.kickFov(6);
     } else {
       this.setState('snapped');
       g.audio.snap();
