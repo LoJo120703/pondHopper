@@ -3,6 +3,12 @@
 A cozy third-person fishing game where you reel fish in by scrolling your mouse wheel to the beat.
 Built with Vite and Three.js. All the art is procedural and all the sound is synthesized, so there are no asset files.
 
+![Golden hour on the dock](docs/screenshots/golden-hour-dock.jpg)
+
+| Reeling to the beat | Night at the pond |
+| --- | --- |
+| ![Reeling](docs/screenshots/reeling.jpg) | ![Night](docs/screenshots/night.jpg) |
+
 ## Run it
 
 ```bash
