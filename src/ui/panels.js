@@ -1,0 +1,356 @@
+import { GEAR, SLOTS, GEAR_BY_ID, gearStat } from '../data/gear.js';
+import { POND_FISH, RARITIES } from '../data/fish.js';
+import { AREAS, AREA_BY_ID } from '../data/areas.js';
+import { gearSVG, fishSVG, coinSVG, stars } from './icons.js';
+
+function el(html) {
+  const t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild;
+}
+
+const GIL_LINES = [
+  "Well hey there! Fish are bitin' if you're patient.",
+  "Gil's Bait & Tackle. Finest worms in three counties.",
+  "That old willow stick won't reach the deep stuff, y'know.",
+  "Hear the koi got loose from the Hendersons' garden again.",
+  "Old Whiskers lives out in the middle. Nobody's landed him yet.",
+  "A good reel makes the timing feel like butter. Trust me.",
+  "Bubbles in the water mean a deep hole. Big fish like those.",
+];
+
+// Owns every full-screen panel (shop, map, log, pause, title).
+export class Panels {
+  constructor(root, game) {
+    this.game = game;
+    this.root = root;
+    this.backdrop = el('<div class="backdrop hidden"></div>');
+    root.appendChild(this.backdrop);
+    this.backdrop.addEventListener('mousedown', (e) => {
+      if (e.target === this.backdrop) this.close();
+    });
+    this.current = null;
+    this.shopTab = 'rod';
+    this.mapSel = 'pond';
+  }
+
+  get open() {
+    return this.current;
+  }
+
+  show(name) {
+    if (this.current === name) return;
+    this.current = name;
+    if (name === 'shop') this.gilLine = GIL_LINES[Math.floor(Math.random() * GIL_LINES.length)];
+    this.backdrop.classList.remove('hidden');
+    this.render();
+    requestAnimationFrame(() => this.backdrop.classList.add('in'));
+    this.game.audio.ui('open');
+  }
+
+  close() {
+    if (!this.current) return;
+    if (this.current === 'title') return;
+    this.current = null;
+    this.backdrop.classList.remove('in');
+    setTimeout(() => {
+      if (!this.current) this.backdrop.classList.add('hidden');
+    }, 200);
+    this.game.audio.ui('close');
+    this.game.onPanelClosed();
+  }
+
+  render() {
+    const map = { shop: () => this.shop(), map: () => this.map(), log: () => this.log(), pause: () => this.pause(), title: () => this.title() };
+    this.backdrop.innerHTML = '';
+    const panel = map[this.current]();
+    this.backdrop.appendChild(panel);
+  }
+
+  frame(title, cls, body, { closable = true } = {}) {
+    const p = el(`<div class="panel ${cls}">
+      <div class="panel-head"><h1>${title}</h1>${closable ? '<button class="x" aria-label="Close">✕</button>' : ''}</div>
+      <div class="panel-body"></div>
+    </div>`);
+    p.querySelector('.panel-body').appendChild(body);
+    const x = p.querySelector('.x');
+    if (x) x.addEventListener('click', () => this.close());
+    return p;
+  }
+
+  // ---------- shop ----------
+  shop() {
+    const g = this.game;
+    const s = g.save.data;
+    const body = el(`<div class="shop">
+      <div class="shop-gil"><div class="gil-face">${gilFace()}</div><div class="bubble">${this.gilLine}</div>
+        <div class="money pill big">${coinSVG}<span>$${s.money.toLocaleString()}</span></div></div>
+      <div class="tabs">${SLOTS.map((t) => `<button class="tab ${t.key === this.shopTab ? 'on' : ''}" data-tab="${t.key}">${gearSVG(t.key, '#3f9aa0', 26)}<span>${t.label}</span></button>`).join('')}</div>
+      <div class="items scrollable"></div>
+    </div>`);
+    body.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
+      this.shopTab = b.dataset.tab;
+      g.audio.ui('tap');
+      this.render();
+    }));
+    const list = body.querySelector('.items');
+    const slot = this.shopTab;
+    const equippedItem = slot === 'boat' ? null : GEAR_BY_ID[s.equipped[slot]];
+    GEAR[slot].forEach((item) => {
+      const owned = slot === 'boat' ? s.boats.includes(item.id) : s.owned.includes(item.id);
+      const equipped = slot !== 'boat' && s.equipped[slot] === item.id;
+      const stat = gearStat(slot, item);
+      const cur = equippedItem ? gearStat(slot, equippedItem) : null;
+      let btn;
+      if (item.comingSoon) btn = '<button class="buy" disabled>Coming soon</button>';
+      else if (equipped) btn = '<button class="buy equipped" disabled>Equipped ✓</button>';
+      else if (owned && slot === 'boat') btn = '<button class="buy equipped" disabled>Owned ✓</button>';
+      else if (owned) btn = '<button class="buy equip" data-act="equip">Equip</button>';
+      else if (s.money >= item.price) btn = `<button class="buy" data-act="buy">Buy <b>$${item.price}</b></button>`;
+      else btn = `<button class="buy" disabled>Need $${(item.price - s.money).toLocaleString()} more</button>`;
+      const better = stat && cur && stat.n > cur.n + 0.001;
+      const card = el(`<div class="item ${item.comingSoon ? 'soon' : ''} ${equipped ? 'is-eq' : ''}">
+        <div class="item-icon" style="--c:${item.color}">${gearSVG(slot, item.color, 54)}</div>
+        <div class="item-info">
+          <h3>${item.name} ${owned && !equipped && slot !== 'boat' ? '<span class="tag">owned</span>' : ''}</h3>
+          <p>${item.desc}</p>
+          ${stat ? `<div class="stat"><small>${stat.label}</small><div class="statbar"><i style="width:${Math.min(100, stat.n * 100)}%"></i></div><b class="${better ? 'up' : ''}">${stat.value}${better ? ' ▲' : ''}</b></div>` : ''}
+        </div>
+        ${btn}
+      </div>`);
+      const b = card.querySelector('[data-act]');
+      if (b) b.addEventListener('click', () => {
+        if (b.dataset.act === 'buy') g.buy(slot, item);
+        else g.equip(slot, item);
+        this.render();
+      });
+      list.appendChild(card);
+    });
+    return this.frame("Gil's Bait & Tackle", 'shop-panel', body);
+  }
+
+  // ---------- world map ----------
+  map() {
+    const g = this.game;
+    const s = g.save.data;
+    const body = el(`<div class="map-wrap">
+      <div class="map-art">${mapArt(s)}</div>
+      <aside class="map-side"></aside>
+    </div>`);
+    const side = body.querySelector('.map-side');
+    const renderSide = () => {
+      const a = AREA_BY_ID[this.mapSel];
+      const unlocked = s.unlockedAreas.includes(a.id);
+      const here = s.currentArea === a.id;
+      const boat = a.boat ? GEAR_BY_ID[a.boat] : null;
+      const hasBoat = !a.boat || s.boats.includes(a.boat);
+      const canAfford = a.fee !== null && s.money >= a.fee;
+      let action;
+      if (here) action = '<button class="buy equipped" disabled>You are here</button>';
+      else if (unlocked && a.playable) action = '<button class="buy" data-act="travel">Travel here</button>';
+      else if (a.secret) action = '<button class="buy" disabled>???</button>';
+      else action = '<button class="buy" disabled>Coming in a future update</button>';
+      side.innerHTML = `
+        <div class="area-badge ${unlocked ? 'open' : 'locked'}">${unlocked ? 'UNLOCKED' : 'LOCKED'}</div>
+        <h2>${a.name}</h2>
+        <p>${a.desc}</p>
+        <div class="area-fish">${a.fish} species to discover</div>
+        ${!unlocked && !a.secret ? `<div class="reqs">
+          <h4>To unlock</h4>
+          <div class="req ${canAfford ? 'ok' : ''}">${coinSVG}<span>Travel permit</span><b>$${a.fee.toLocaleString()}</b></div>
+          <div class="req ${hasBoat ? 'ok' : ''}">${gearSVG('boat', boat ? boat.color : '#999', 26)}<span>Needs a ${boat ? boat.name : 'boat'}</span><b>${hasBoat ? '✓' : '✕'}</b></div>
+        </div>` : ''}
+        ${action}`;
+      const tb = side.querySelector('[data-act="travel"]');
+      if (tb) tb.addEventListener('click', () => g.travel(a.id));
+      body.querySelectorAll('.pin').forEach((p) => p.classList.toggle('sel', p.dataset.id === this.mapSel));
+    };
+    body.querySelectorAll('.pin').forEach((p) => p.addEventListener('click', () => {
+      this.mapSel = p.dataset.id;
+      g.audio.ui('tap');
+      renderSide();
+    }));
+    renderSide();
+    return this.frame('World Map', 'map-panel', body);
+  }
+
+  // ---------- fish log ----------
+  log() {
+    const s = this.game.save.data;
+    const found = POND_FISH.filter((f) => s.log[f.id]).length;
+    const body = el(`<div class="log">
+      <div class="log-head"><div>Willow Pond · <b>${found}/${POND_FISH.length}</b> discovered</div><div>Total caught <b>${s.stats.caught}</b> · Earned <b>$${s.stats.earned.toLocaleString()}</b></div></div>
+      <div class="log-grid scrollable"></div>
+    </div>`);
+    const grid = body.querySelector('.log-grid');
+    POND_FISH.forEach((f) => {
+      const entry = s.log[f.id];
+      const r = RARITIES[f.rarity];
+      grid.appendChild(el(`<div class="log-card ${entry ? '' : 'unknown'}" style="--rar:${r.color}">
+        <div class="log-rar" style="background:${r.color}">${r.label}</div>
+        <div class="log-fish">${fishSVG(f, { silhouette: !entry, size: 150 })}</div>
+        <h3>${entry ? f.name : '???'}</h3>
+        <div class="log-stars">${stars(r.stars, 5, r.color)}</div>
+        ${entry ? `<div class="log-meta"><span>Caught <b>${entry.count}</b></span><span>Best <b>${entry.best.toFixed(1)} lb</b></span></div><p>${f.blurb}</p>` : `<p class="hint">${hintFor(f)}</p>`}
+      </div>`));
+    });
+    return this.frame('Fish Log', 'log-panel', body);
+  }
+
+  // ---------- pause ----------
+  pause() {
+    const g = this.game;
+    const st = g.save.data.settings;
+    const body = el(`<div class="pause">
+      <div class="settings">
+        ${slider('master', 'Master volume', st.master)}
+        ${slider('music', 'Music', st.music)}
+        ${slider('sfx', 'Sound effects', st.sfx)}
+        <label class="set"><span>Rhythm timing offset <b class="off-val">${st.offsetMs} ms</b></span><input type="range" min="-150" max="150" step="5" value="${st.offsetMs}" data-k="offsetMs"></label>
+        <p class="tiny">If notes feel late, nudge the offset positive. If they feel early, go negative.</p>
+      </div>
+      <div class="controls">
+        <h4>Controls</h4>
+        <ul>
+          <li><kbd>W A S D</kbd> walk / row</li>
+          <li><kbd>Shift</kbd> jog</li>
+          <li><kbd>Hold click</kbd> charge cast, release to throw</li>
+          <li><kbd>Click</kbd> when the bobber dunks to hook</li>
+          <li><kbd>Scroll ↓ / ↑</kbd> hit the reel notes</li>
+          <li><kbd>Right-drag</kbd> or <kbd>← →</kbd> look around</li>
+          <li><kbd>E</kbd> talk / board / step off</li>
+          <li><kbd>Tab</kbd> fish log · <kbd>M</kbd> map</li>
+        </ul>
+      </div>
+      <div class="pause-actions">
+        <button class="buy" data-act="resume">Resume</button>
+        <button class="buy ghost" data-act="reset">Reset save</button>
+      </div>
+    </div>`);
+    body.querySelectorAll('input[type=range]').forEach((inp) => inp.addEventListener('input', () => {
+      const k = inp.dataset.k;
+      st[k] = Number(inp.value);
+      if (k === 'offsetMs') body.querySelector('.off-val').textContent = `${st.offsetMs} ms`;
+      g.applySettings();
+    }));
+    body.querySelector('[data-act="resume"]').addEventListener('click', () => this.close());
+    const reset = body.querySelector('[data-act="reset"]');
+    reset.addEventListener('click', () => {
+      if (reset.dataset.armed) {
+        g.resetSave();
+        return;
+      }
+      reset.dataset.armed = '1';
+      reset.textContent = 'Click again to erase everything';
+      reset.classList.add('danger');
+    });
+    return this.frame('Paused', 'pause-panel', body);
+  }
+
+  // ---------- title ----------
+  title() {
+    const g = this.game;
+    const hasSave = g.save.data.stats.caught > 0 || g.save.data.money > 0;
+    const p = el(`<div class="title">
+      <div class="logo">
+        <div class="logo-small">a cozy rhythm fishing game</div>
+        <h1>Pond Fishing</h1>
+        <div class="logo-sub">working title</div>
+      </div>
+      <button class="start">${hasSave ? 'Continue' : 'Start fishing'}</button>
+      <div class="title-tips">
+        <span><kbd>Hold click</kbd> to cast</span>
+        <span><kbd>Scroll</kbd> to the beat to reel</span>
+        <span>Best with a <b>mouse wheel</b> &amp; sound on</span>
+      </div>
+    </div>`);
+    p.querySelector('.start').addEventListener('click', () => g.start());
+    return p;
+  }
+}
+
+function slider(k, label, v) {
+  return `<label class="set"><span>${label}</span><input type="range" min="0" max="1" step="0.01" value="${v}" data-k="${k}"></label>`;
+}
+
+function hintFor(f) {
+  const r = f.rarity;
+  if (r === 'common') return 'Bites almost anywhere close to the dock.';
+  if (r === 'uncommon') return 'Try casting a little farther out.';
+  if (r === 'rare') return 'Lives in deeper water. A better rod helps.';
+  if (r === 'epic') return 'Rarely seen far from shore. Fancy lures help.';
+  return 'Only the middle of the pond. You might need a boat.';
+}
+
+function gilFace() {
+  return `<svg viewBox="0 0 80 80" width="64" height="64" aria-hidden="true">
+    <circle cx="40" cy="44" r="26" fill="#e8b48c" stroke="#4a3626" stroke-width="3"/>
+    <path d="M14 38 Q40 6 66 38 Z" fill="#e2574c" stroke="#4a3626" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M40 38 L72 40" stroke="#c0392b" stroke-width="6" stroke-linecap="round"/>
+    <path d="M18 52 Q40 82 62 52 Q52 60 40 58 Q28 60 18 52 Z" fill="#f1ede6" stroke="#4a3626" stroke-width="2.5"/>
+    <circle cx="31" cy="44" r="3" fill="#1d1a18"/><circle cx="49" cy="44" r="3" fill="#1d1a18"/>
+    <ellipse cx="40" cy="52" rx="5" ry="4" fill="#d99a74"/>
+    <path d="M30 56 Q40 52 50 56" stroke="#d8d4cc" stroke-width="5" stroke-linecap="round" fill="none"/>
+  </svg>`;
+}
+
+// Hand-drawn style world map. Locked places get a padlock, roads are dashed.
+function mapArt(s) {
+  const pins = AREAS.map((a) => {
+    const unlocked = s.unlockedAreas.includes(a.id);
+    const here = s.currentArea === a.id;
+    return `<g class="pin ${unlocked ? 'open' : 'locked'} ${here ? 'here' : ''}" data-id="${a.id}" transform="translate(${a.x} ${a.y})">
+      <circle r="30" class="pin-hit"/>
+      <circle r="20" class="pin-dot"/>
+      ${unlocked ? '<path d="M-7 1 L-2 6 L8 -5" class="pin-check"/>' : a.secret ? '<text y="7" text-anchor="middle" class="pin-q">?</text>' : '<g class="lock"><rect x="-7" y="-2" width="14" height="11" rx="2"/><path d="M-4 -2 v-4 a4 4 0 0 1 8 0 v4"/></g>'}
+      ${here ? '<g transform="translate(0 -40)"><g class="boat-marker"><path d="M-14 0 L14 0 L9 8 L-9 8 Z"/><path d="M0 0 L0 -16 L10 -4 Z" class="sail"/></g></g>' : ''}
+      <text y="44" text-anchor="middle" class="pin-label">${a.name}</text>
+    </g>`;
+  }).join('');
+  return `<svg viewBox="0 0 1000 620" class="map-svg" role="img" aria-label="World map">
+    <defs>
+      <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0.45  0 0 0 0 0.33  0 0 0 0 0.2  0 0 0 0.09 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+      <pattern id="waves" width="40" height="20" patternUnits="userSpaceOnUse"><path d="M0 12 q10 -8 20 0 t20 0" fill="none" stroke="#7fb8c4" stroke-width="2" opacity="0.55"/></pattern>
+      <radialGradient id="vig" cx="50%" cy="50%" r="70%"><stop offset="60%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#6b4a2e" stop-opacity="0.28"/></radialGradient>
+    </defs>
+    <rect width="1000" height="620" rx="26" fill="#f3e4c2"/>
+    <!-- sea on the right -->
+    <path d="M640 0 Q700 120 660 230 Q620 330 700 420 Q760 500 720 620 L1000 620 L1000 0 Z" fill="#a9d4dc"/>
+    <path d="M640 0 Q700 120 660 230 Q620 330 700 420 Q760 500 720 620 L1000 620 L1000 0 Z" fill="url(#waves)"/>
+    <path d="M640 0 Q700 120 660 230 Q620 330 700 420 Q760 500 720 620" fill="none" stroke="#e6cf9a" stroke-width="10"/>
+    <path d="M840 470 q40 -30 90 0 q30 40 -10 80 q-60 30 -90 -20 q-10 -40 10 -60 Z" fill="#5d93a8" opacity="0.7"/>
+    <!-- hills & forests -->
+    ${trees(60, 90, 9)}${trees(250, 520, 7)}${trees(330, 150, 8)}${trees(520, 120, 6)}${trees(90, 300, 6)}
+    <path d="M40 220 q40 -50 80 0 q40 -60 90 0" fill="#b8cf8a" stroke="#6b8a4a" stroke-width="3"/>
+    <path d="M470 600 q40 -60 90 0 q30 -40 70 0" fill="#b8cf8a" stroke="#6b8a4a" stroke-width="3"/>
+    <!-- water bodies -->
+    <ellipse cx="170" cy="455" rx="62" ry="40" fill="#7fc3cf" stroke="#4f8fa0" stroke-width="4"/>
+    <path d="M360 270 q50 -60 130 -10 q50 50 -10 90 q-70 40 -130 0 q-30 -40 10 -80 Z" fill="#7fc3cf" stroke="#4f8fa0" stroke-width="4"/>
+    <!-- river from the pond to the lake and on to the coast -->
+    <path d="M228 440 Q300 420 330 360 Q350 320 380 300" fill="none" stroke="#7fc3cf" stroke-width="12" stroke-linecap="round"/>
+    <path d="M490 320 Q540 380 560 470 Q580 540 650 520 Q690 500 700 440" fill="none" stroke="#7fc3cf" stroke-width="14" stroke-linecap="round"/>
+    <!-- route -->
+    <path d="M170 455 Q300 400 430 300 Q520 420 560 505 Q680 420 735 335 Q820 230 885 150" fill="none" stroke="#8a5a34" stroke-width="4" stroke-dasharray="4 12" stroke-linecap="round" class="route"/>
+    <!-- compass -->
+    <g transform="translate(90 545)" class="compass"><circle r="34" fill="#fff6e0" stroke="#8a5a34" stroke-width="3"/><path d="M0 -28 L7 0 L0 28 L-7 0 Z" fill="#e2574c" stroke="#8a5a34" stroke-width="2"/><path d="M0 0 L7 0 L0 28 L-7 0 Z" fill="#fff6e0"/><text y="-38" text-anchor="middle">N</text></g>
+    <text x="840" y="70" class="map-sea">The Open Blue</text>
+    ${pins}
+    <g pointer-events="none"><rect width="1000" height="620" rx="26" filter="url(#paper)" fill="#000"/>
+    <rect width="1000" height="620" rx="26" fill="url(#vig)"/>
+    <rect x="6" y="6" width="988" height="608" rx="22" fill="none" stroke="#8a5a34" stroke-width="5"/></g>
+  </svg>`;
+}
+
+function trees(x, y, n) {
+  let out = '';
+  let s = x * 31 + y;
+  for (let i = 0; i < n; i++) {
+    s = (s * 9301 + 49297) % 233280;
+    const dx = (s / 233280) * 110;
+    s = (s * 9301 + 49297) % 233280;
+    const dy = (s / 233280) * 60;
+    const tx = x + dx, ty = y + dy;
+    out += `<path d="M${tx} ${ty - 22} L${tx + 11} ${ty} L${tx - 11} ${ty} Z" fill="#6fa35a" stroke="#4a6e3a" stroke-width="2.5" stroke-linejoin="round"/><rect x="${tx - 2}" y="${ty}" width="4" height="6" fill="#8a5a34"/>`;
+  }
+  return out;
+}

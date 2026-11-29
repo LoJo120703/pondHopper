@@ -1,0 +1,154 @@
+import * as THREE from 'three';
+import { toon } from '../world/materials.js';
+import { damp } from '../util/noise.js';
+
+// Chunky low-poly person built from primitives. Faces +z. Feet at y = 0.
+// Every joint is a Group so poses can be blended per frame.
+
+const DEFAULT_LOOK = {
+  skin: '#f2c49b', cheek: '#f29b8b', shirt: '#d9503f', vest: '#6b7f3a', pants: '#3f5f8f', boots: '#5a3a24',
+  hat: 'bucket', hatColor: '#d8c07f', hatBand: '#7a5a3a', hair: '#6b4426', beard: null,
+};
+
+function mesh(geo, mat, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  return m;
+}
+
+export function createCharacter(look = {}) {
+  const L = { ...DEFAULT_LOOK, ...look };
+  const mats = {
+    skin: toon(L.skin), shirt: toon(L.shirt), vest: toon(L.vest), pants: toon(L.pants),
+    boots: toon(L.boots), hat: toon(L.hatColor), band: toon(L.hatBand), hair: toon(L.hair),
+    eye: new THREE.MeshBasicMaterial({ color: '#1d1a18' }), cheek: toon(L.cheek), white: toon('#ffffff'),
+  };
+  const root = new THREE.Group();
+  const body = new THREE.Group(); // bobs while walking
+  root.add(body);
+
+  // legs
+  const legs = [];
+  for (const sx of [-1, 1]) {
+    const hip = new THREE.Group();
+    hip.position.set(sx * 0.12, 0.8, 0);
+    hip.add(mesh(new THREE.CapsuleGeometry(0.088, 0.5, 4, 8), mats.pants, 0, -0.36, 0));
+    const boot = mesh(new THREE.BoxGeometry(0.17, 0.13, 0.27), mats.boots, 0, -0.74, 0.04);
+    hip.add(boot);
+    body.add(hip);
+    legs.push(hip);
+  }
+
+  // torso
+  const torso = new THREE.Group();
+  torso.position.y = 0.86;
+  body.add(torso);
+  const chest = mesh(new THREE.CapsuleGeometry(0.235, 0.3, 4, 12), mats.vest, 0, 0.3, 0);
+  chest.scale.set(1, 1, 0.85);
+  torso.add(chest);
+  const belt = mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.07, 12), mats.boots, 0, 0.08, 0);
+  belt.scale.z = 0.85;
+  torso.add(belt);
+  // shirt peeking out at the front, vest pockets
+  const placket = mesh(new THREE.BoxGeometry(0.1, 0.36, 0.05), mats.shirt, 0, 0.36, 0.19);
+  torso.add(placket);
+  for (const sx of [-1, 1]) torso.add(mesh(new THREE.BoxGeometry(0.11, 0.1, 0.04), mats.band, sx * 0.12, 0.3, 0.19));
+  const collar = mesh(new THREE.TorusGeometry(0.11, 0.04, 6, 12), mats.shirt, 0, 0.6, 0);
+  collar.rotation.x = Math.PI / 2;
+  torso.add(collar);
+
+  // head
+  const neck = new THREE.Group();
+  neck.position.y = 0.66;
+  torso.add(neck);
+  const head = new THREE.Group();
+  head.position.y = 0.14;
+  neck.add(head);
+  head.add(mesh(new THREE.SphereGeometry(0.2, 16, 12), mats.skin));
+  head.add(mesh(new THREE.SphereGeometry(0.045, 8, 6), mats.skin, 0, -0.01, 0.2));
+  for (const sx of [-1, 1]) {
+    const eye = mesh(new THREE.SphereGeometry(0.026, 8, 6), mats.eye, sx * 0.075, 0.035, 0.18);
+    eye.scale.y = 1.3;
+    head.add(eye);
+    const cheek = mesh(new THREE.SphereGeometry(0.035, 8, 6), mats.cheek, sx * 0.12, -0.04, 0.155);
+    cheek.scale.set(1, 0.6, 0.4);
+    head.add(cheek);
+    head.add(mesh(new THREE.SphereGeometry(0.045, 8, 6), mats.skin, sx * 0.195, 0, 0));
+  }
+  const hair = mesh(new THREE.SphereGeometry(0.205, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mats.hair, 0, 0.0, -0.02);
+  hair.rotation.x = -0.5;
+  head.add(hair);
+  if (L.beard) {
+    const beard = mesh(new THREE.SphereGeometry(0.17, 12, 8, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), toon(L.beard), 0, -0.04, 0.05);
+    head.add(beard);
+    const stache = mesh(new THREE.CapsuleGeometry(0.03, 0.1, 3, 6), toon(L.beard), 0, -0.06, 0.19);
+    stache.rotation.z = Math.PI / 2;
+    head.add(stache);
+  }
+  if (L.hat === 'bucket') {
+    head.add(mesh(new THREE.CylinderGeometry(0.17, 0.205, 0.15, 14), mats.hat, 0, 0.15, 0));
+    head.add(mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.025, 18), mats.hat, 0, 0.085, 0));
+    head.add(mesh(new THREE.CylinderGeometry(0.206, 0.206, 0.04, 14), mats.band, 0, 0.1, 0));
+    // a little lure pinned to the hat band
+    const pin = mesh(new THREE.SphereGeometry(0.025, 6, 4), toon('#ff8a3d'), 0.14, 0.12, 0.13);
+    head.add(pin);
+  } else if (L.hat === 'cap') {
+    head.add(mesh(new THREE.SphereGeometry(0.21, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), mats.hat, 0, 0.04, 0));
+    const brim = mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.02, 12, 1, false, -Math.PI / 2, Math.PI), mats.band, 0, 0.05, 0.12);
+    head.add(brim);
+  }
+
+  // arms
+  const arms = [];
+  for (const sx of [-1, 1]) {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(sx * 0.3, 0.5, 0);
+    torso.add(shoulder);
+    shoulder.add(mesh(new THREE.SphereGeometry(0.08, 8, 6), mats.shirt));
+    shoulder.add(mesh(new THREE.CapsuleGeometry(0.068, 0.2, 4, 8), mats.shirt, 0, -0.15, 0));
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.3;
+    shoulder.add(elbow);
+    elbow.add(mesh(new THREE.CapsuleGeometry(0.062, 0.18, 4, 8), mats.shirt, 0, -0.12, 0));
+    const hand = new THREE.Group();
+    hand.position.y = -0.27;
+    elbow.add(hand);
+    hand.add(mesh(new THREE.SphereGeometry(0.072, 10, 8), mats.skin));
+    arms.push({ shoulder, elbow, hand });
+  }
+
+  // pose = target joint angles, blended every frame
+  const pose = {
+    lShoulderX: 0, lShoulderZ: 0.08, lElbowX: -0.15,
+    rShoulderX: 0, rShoulderZ: -0.08, rElbowX: -0.15,
+    lLegX: 0, rLegX: 0, spineX: 0, spineY: 0, headX: 0, headY: 0, bodyY: 0,
+  };
+  const cur = { ...pose };
+
+  return {
+    root,
+    body,
+    torso,
+    head,
+    arms: { left: arms[0], right: arms[1] },
+    legs,
+    pose,
+    // Blend current joints toward pose. speed is a damping rate.
+    apply(dt, speed = 12) {
+      for (const k in pose) cur[k] = damp(cur[k], pose[k], speed, dt);
+      arms[0].shoulder.rotation.set(cur.lShoulderX, 0, cur.lShoulderZ);
+      arms[0].elbow.rotation.x = cur.lElbowX;
+      arms[1].shoulder.rotation.set(cur.rShoulderX, 0, cur.rShoulderZ);
+      arms[1].elbow.rotation.x = cur.rElbowX;
+      legs[0].rotation.x = cur.lLegX;
+      legs[1].rotation.x = cur.rLegX;
+      torso.rotation.set(cur.spineX, cur.spineY, 0);
+      head.rotation.set(cur.headX, cur.headY, 0);
+      body.position.y = cur.bodyY;
+    },
+    snap() {
+      Object.assign(cur, pose);
+    },
+  };
+}

@@ -1,0 +1,685 @@
+import * as THREE from 'three';
+import { toon } from '../world/materials.js';
+import { waveHeight } from '../world/water.js';
+import { waterDepthAt, shoreDistance } from '../world/terrain.js';
+import { DOCK_SOLIDS } from '../world/layout.js';
+import { hotspotAt } from '../world/ambient.js';
+import { pickFish, fishValue, RARITIES } from '../data/fish.js';
+import { createFishMesh, animateFish, createFishShadow } from './fishModel.js';
+import { RhythmGame } from './rhythm.js';
+import { damp, clamp } from '../util/noise.js';
+
+const LINE_POINTS = 40;
+const MIN_CAST = 3;
+const _v = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _ray = new THREE.Raycaster();
+const _plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const _ndc = new THREE.Vector2();
+
+function createBobber() {
+  const g = new THREE.Group();
+  const top = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon('#e8433a'));
+  const bottom = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), toon('#ffffff'));
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 5), toon('#e8433a'));
+  stem.position.y = 0.14;
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.012, 4, 16), toon('#2b2b2b'));
+  band.rotation.x = Math.PI / 2;
+  [top, bottom, stem, band].forEach((m) => {
+    m.castShadow = true;
+    g.add(m);
+  });
+  return g;
+}
+
+function createReticle() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.75, 40), mat);
+  const outline = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.84, 40), new THREE.MeshBasicMaterial({ color: '#4a3626', transparent: true, opacity: 0.45, depthWrite: false }));
+  ring.add(outline);
+  outline.renderOrder = 4;
+  ring.rotation.x = -Math.PI / 2;
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.14, 16), mat);
+  dot.rotation.x = -Math.PI / 2;
+  g.add(ring, dot);
+  g.renderOrder = 5;
+  ring.renderOrder = dot.renderOrder = 5;
+  g.userData.mat = mat;
+  g.userData.ring = ring;
+  return g;
+}
+
+export class Fishing {
+  constructor(game) {
+    this.game = game;
+    const { scene, audio } = game;
+    this.state = 'idle';
+    this.stateT = 0;
+
+    this.bobber = createBobber();
+    scene.add(this.bobber);
+    this.bobPos = new THREE.Vector3();
+    this.bobVel = new THREE.Vector3();
+    this.bobDip = 0;
+
+    const lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LINE_POINTS * 3), 3));
+    this.lineMat = new THREE.LineBasicMaterial({ color: '#f4efe2', transparent: true, opacity: 0.9 });
+    this.line = new THREE.Line(lineGeo, this.lineMat);
+    this.line.frustumCulled = false;
+    scene.add(this.line);
+
+    this.reticle = createReticle();
+    this.reticle.visible = false;
+    scene.add(this.reticle);
+    this.dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false }), 18);
+    this.dots.frustumCulled = false;
+    this.dots.count = 0;
+    this.dots.renderOrder = 5;
+    scene.add(this.dots);
+
+    this.shadow = createFishShadow(1);
+    scene.add(this.shadow);
+    this.shadowPos = new THREE.Vector3();
+    this.shadowHeading = 0;
+    this.shadowOpacity = 0;
+
+    this.rhythm = new RhythmGame(document.getElementById('rhythm'), audio);
+    this.rhythm.onEnd = (r) => this.onReelEnd(r);
+    this.rhythm.onHit = (n) => this.onNoteHit(n);
+    this.rhythm.onMiss = () => this.onNoteMiss();
+
+    this.aim = { dir: new THREE.Vector3(0, 0, -1), valid: false };
+    this.castFrom = new THREE.Vector3();
+    this.castTo = new THREE.Vector3();
+    this.homePos = new THREE.Vector3();
+    this.fishPos = new THREE.Vector3();
+    this.power = 0;
+    this.powerDir = 1;
+    this.hooked = null;
+    this.caughtMesh = null;
+    this.reelSpin = 0;
+    this.creakT = 0;
+    this.thrashT = 0;
+  }
+
+  get busy() {
+    return this.state !== 'idle';
+  }
+
+  setState(s) {
+    this.state = s;
+    this.stateT = 0;
+  }
+
+  // ---------- input from the wheel ----------
+  onWheelTick(dir) {
+    if (this.state === 'reeling') {
+      this.rhythm.input(dir);
+      this.reelSpin += dir * 1.4;
+      return true;
+    }
+    if (this.state === 'bite' && dir > 0) {
+      this.hook();
+      return true;
+    }
+    if (this.state === 'nibble' && dir > 0) {
+      this.spook();
+      return true;
+    }
+    return false;
+  }
+
+  // ---------- helpers ----------
+  tipWorld(out) {
+    return this.game.player.rod.tip.getWorldPosition(out);
+  }
+
+  castOrigin() {
+    return this.game.player.pos;
+  }
+
+  updateAim() {
+    const { camera, input, player } = this.game;
+    _ndc.set((input.mouse.x / innerWidth) * 2 - 1, -(input.mouse.y / innerHeight) * 2 + 1);
+    _ray.setFromCamera(_ndc, camera);
+    const hit = _ray.ray.intersectPlane(_plane, _v);
+    const o = this.castOrigin();
+    if (hit) _v.sub(o);
+    else camera.getWorldDirection(_v);
+    _v.y = 0;
+    if (_v.lengthSq() < 0.01) _v.set(Math.sin(player.heading), 0, Math.cos(player.heading));
+    this.aim.dir.copy(_v.normalize());
+  }
+
+  landingFor(power) {
+    const range = this.game.gear().rod.castRange;
+    const d = MIN_CAST + (range - MIN_CAST) * power;
+    return _v2.copy(this.castOrigin()).addScaledVector(this.aim.dir, d).setY(0);
+  }
+
+  landingValid(p) {
+    if (waterDepthAt(p.x, p.z) < 0.35) return false;
+    return !DOCK_SOLIDS.some((r) => p.x > r.minX - 0.3 && p.x < r.maxX + 0.3 && p.z > r.minZ - 0.3 && p.z < r.maxZ + 0.3);
+  }
+
+  showArc(from, to, visible) {
+    if (!visible) {
+      this.dots.count = 0;
+      return;
+    }
+    const n = 16;
+    const dist = from.distanceTo(to);
+    const h = 1.6 + dist * 0.16;
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) {
+      const k = (i + 1) / (n + 1);
+      _v.lerpVectors(from, to, k);
+      _v.y = from.y + (to.y - from.y) * k + Math.sin(k * Math.PI) * h;
+      m.makeTranslation(_v.x, _v.y, _v.z);
+      this.dots.setMatrixAt(i, m);
+    }
+    this.dots.count = n;
+    this.dots.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---------- state machine ----------
+  update(dt, t) {
+    const g = this.game;
+    const { input, player, ui, audio } = g;
+    this.stateT += dt;
+    const tip = this.tipWorld(new THREE.Vector3());
+    const canFish = g.canFish();
+
+    // pull the line back in: right click any time it's out, left click while just waiting
+    if ((this.state === 'waiting' || this.state === 'nibble') && (input.mouse.rightPressed || (input.mouse.leftPressed && this.state === 'waiting' && !g.uiBlocking()))) {
+      this.retrieve();
+    }
+
+    switch (this.state) {
+      case 'idle': {
+        this.dangle(dt, tip);
+        this.reticle.visible = false;
+        this.showArc(null, null, false);
+        if (!canFish) break;
+        this.updateAim();
+        player.aimHeading = Math.atan2(this.aim.dir.x, this.aim.dir.z);
+        if (input.mouse.leftPressed && !g.uiBlocking()) {
+          this.setState('charging');
+          this.power = 0;
+          this.powerDir = 1;
+          audio.resume();
+        }
+        break;
+      }
+      case 'charging': {
+        this.dangle(dt, tip);
+        this.updateAim();
+        player.aimHeading = Math.atan2(this.aim.dir.x, this.aim.dir.z);
+        this.power += this.powerDir * dt * 1.05;
+        if (this.power >= 1) {
+          this.power = 1;
+          this.powerDir = -1;
+        } else if (this.power <= 0) {
+          this.power = 0;
+          this.powerDir = 1;
+        }
+        const land = this.landingFor(this.power);
+        const valid = this.landingValid(land);
+        this.reticle.visible = true;
+        this.reticle.position.set(land.x, waveHeight(land.x, land.z, t) + 0.03, land.z);
+        this.reticle.userData.mat.color.set(valid ? '#ffffff' : '#ff6b5a');
+        this.reticle.userData.ring.scale.setScalar(1 + Math.sin(t * 8) * 0.06);
+        this.showArc(tip, land, true);
+        ui.showPower(this.power);
+        if (input.mouse.rightPressed || !canFish) {
+          ui.hidePower();
+          this.setState('idle');
+        } else if (input.mouse.leftReleased || !input.mouse.left) {
+          this.cast(tip, land.clone(), valid);
+        }
+        break;
+      }
+      case 'flying': {
+        const k = clamp(this.stateT / this.castDur, 0, 1);
+        this.bobPos.lerpVectors(this.castFrom, this.castTo, k);
+        this.bobPos.y = this.castFrom.y + (this.castTo.y - this.castFrom.y) * k + Math.sin(k * Math.PI) * this.castH;
+        if (k >= 1) this.land(t);
+        break;
+      }
+      case 'waiting':
+      case 'nibble':
+      case 'bite':
+        this.updateWaiting(dt, t);
+        break;
+      case 'hooked':
+        this.floatBobber(dt, t, -0.08);
+        if (this.stateT > 0.5) this.startReel();
+        break;
+      case 'reeling':
+        this.updateReeling(dt, t);
+        break;
+      case 'landing':
+        this.updateLanding(dt, t);
+        break;
+      case 'show':
+        if (this.caughtMesh) {
+          const m = this.caughtMesh;
+          player.showAnchor(m.position);
+          m.rotation.set(0, player.heading + Math.PI / 2, Math.sin(t * 2.5) * 0.08);
+          animateFish(m, t, 0.6, 0.5 + Math.sin(t * 3) * 0.3);
+        }
+        if (this.stateT > 0.6 && (input.mouse.leftPressed || input.hit('KeyE') || input.hit('Space') || input.hit('Enter'))) this.finishShow();
+        break;
+      case 'retrieving': {
+        const k = clamp(this.stateT / 0.45, 0, 1);
+        this.bobPos.lerpVectors(this.castTo, tip, k * k);
+        this.bobPos.y += Math.sin(k * Math.PI) * 0.6;
+        if (k >= 1) {
+          this.bobVel.set(0, 0, 0);
+          this.setState('idle');
+        }
+        break;
+      }
+      case 'snapped':
+        this.dangle(dt, tip);
+        if (this.stateT > 1.0) this.setState('idle');
+        break;
+      default:
+    }
+
+    // keep the pendulum's history in sync while something else drives the bobber
+    if (this.bobPrev && !['idle', 'charging', 'snapped'].includes(this.state)) this.bobPrev.copy(this.bobPos);
+    this.updateShadow(dt, t);
+    this.bobber.position.copy(this.bobPos);
+    this.bobber.visible = this.state !== 'snapped' && this.state !== 'show' && this.state !== 'landing';
+    this.updateLine(tip, t);
+    this.updateRodPose(dt, t);
+    this.rhythm.update(dt);
+  }
+
+  // Verlet pendulum hanging from the rod tip (stable even when the tip jumps).
+  dangle(dt, tip) {
+    const L = 0.55;
+    if (!this.bobPrev) this.bobPrev = this.bobPos.clone();
+    const len0 = this.bobPos.distanceTo(tip);
+    if (!isFinite(len0) || len0 > 3) {
+      this.bobPos.copy(tip).y -= L;
+      this.bobPrev.copy(this.bobPos);
+    }
+    _v.subVectors(this.bobPos, this.bobPrev).multiplyScalar(Math.exp(-2.5 * dt));
+    if (this.bobVel.lengthSq() > 0) {
+      // one-off kicks (e.g. after a snap) come in through bobVel
+      _v.addScaledVector(this.bobVel, dt);
+      this.bobVel.set(0, 0, 0);
+    }
+    this.bobPrev.copy(this.bobPos);
+    this.bobPos.add(_v);
+    this.bobPos.y -= 9.8 * dt * dt;
+    _v.subVectors(this.bobPos, tip);
+    const len = _v.length();
+    if (len > L) this.bobPos.copy(tip).addScaledVector(_v, L / len);
+  }
+
+  cast(tip, land, valid) {
+    const { audio, ui, player } = this.game;
+    ui.hidePower();
+    this.perfectCast = this.power > 0.93;
+    if (this.perfectCast) ui.toast('Perfect cast!', 'gold', 1200);
+    this.castFrom.copy(tip);
+    this.castTo.copy(land);
+    this.castValid = valid;
+    const dist = tip.distanceTo(land);
+    this.castDur = 0.55 + dist * 0.022;
+    this.castH = 1.6 + dist * 0.16;
+    this.reticle.visible = false;
+    this.showArc(null, null, false);
+    player.castFlick = 1;
+    player.castHeading = Math.atan2(this.aim.dir.x, this.aim.dir.z);
+    audio.whoosh();
+    audio.zing(this.castDur);
+    this.setState('flying');
+  }
+
+  land(t) {
+    const { audio, world, ui } = this.game;
+    const p = this.castTo;
+    if (!this.castValid) {
+      audio.plop(0.5);
+      ui.toast("Too shallow there! Aim for open water.", 'warn', 1800);
+      this.retrieve();
+      return;
+    }
+    world.particles.splash(p.x, p.z, 0.45);
+    world.water.addRipple(p.x, p.z, 1);
+    audio.plop(1);
+    this.bobPos.set(p.x, waveHeight(p.x, p.z, t), p.z);
+    this.newFish();
+    this.setState('waiting');
+  }
+
+  newFish(spooked = false) {
+    const gear = this.game.gear();
+    const p = this.castTo;
+    const out = Math.max(0, shoreDistance(p.x, p.z));
+    const hot = hotspotAt(p.x, p.z);
+    this.hooked = pickFish(out, gear.lure, hot);
+    this.hooked.hotspot = hot;
+    const rarityWait = { common: 0, uncommon: 0.8, rare: 1.6, epic: 2.4, legendary: 3.2 }[this.hooked.species.rarity];
+    this.waitTimer = (2.6 + Math.random() * 4.5 + rarityWait) * gear.lure.waitMult * (this.perfectCast ? 0.6 : 1) + (spooked ? 1.5 : 0);
+    this.perfectCast = false;
+    this.nibbles = 1 + Math.floor(Math.random() * (this.hooked.species.rarity === 'common' ? 2 : 3));
+    this.approach = Math.random() * Math.PI * 2;
+    this.shadowScale = 0.45 + this.hooked.species.size * 0.9;
+    this.fleeing = false;
+  }
+
+  updateWaiting(dt, t) {
+    const { ui, audio, world, input } = this.game;
+    this.bobDip = damp(this.bobDip, this.state === 'bite' ? 0.3 : 0, this.state === 'bite' ? 18 : 6, dt);
+    this.floatBobber(dt, t, -this.bobDip);
+    if (this.state === 'waiting') {
+      this.waitTimer -= dt;
+      if (this.waitTimer <= 0) {
+        this.setState('nibble');
+        this.nibbleT = 0.35;
+      }
+    } else if (this.state === 'nibble') {
+      this.nibbleT -= dt;
+      if (this.nibbleT <= 0) {
+        if (this.nibbles > 0) {
+          this.nibbles--;
+          this.bobDip = 0.12;
+          audio.plop(0.6);
+          world.water.addRipple(this.bobPos.x, this.bobPos.z, 0.5);
+          this.nibbleT = 0.6 + Math.random() * 0.8;
+        } else {
+          this.setState('bite');
+          this.biteWindow = 1.0;
+          audio.bite();
+          world.particles.splash(this.bobPos.x, this.bobPos.z, 0.6);
+          world.water.addRipple(this.bobPos.x, this.bobPos.z, 1.3);
+          ui.showBite(true);
+        }
+      }
+      if (input.mouse.leftPressed && !this.game.uiBlocking()) this.spook();
+    } else if (this.state === 'bite') {
+      this.biteWindow -= dt;
+      ui.positionBite(this.bobPos, this.game.camera);
+      if (input.mouse.leftPressed || input.hit('Space')) this.hook();
+      else if (this.biteWindow <= 0) {
+        ui.showBite(false);
+        ui.toast('It got away... watch for the big dip!', 'warn', 1800);
+        this.fleeing = true;
+        this.newFish(true);
+        this.setState('waiting');
+      }
+    }
+  }
+
+  spook() {
+    const { ui } = this.game;
+    ui.toast('Too early! Wait for the big dip.', 'warn', 1600);
+    this.fleeing = true;
+    this.newFish(true);
+    this.setState('waiting');
+  }
+
+  floatBobber(dt, t, extra = 0) {
+    const p = this.bobPos;
+    p.y = waveHeight(p.x, p.z, t) + 0.01 + extra + Math.sin(t * 2.2) * 0.01;
+  }
+
+  retrieve() {
+    const { ui, audio } = this.game;
+    ui.showBite(false);
+    this.castTo.copy(this.bobPos);
+    this.shadowOpacity = Math.min(this.shadowOpacity, 0.2);
+    this.fleeing = true;
+    audio.zing(0.4);
+    this.setState('retrieving');
+  }
+
+  hook() {
+    const { ui, audio, cam, world } = this.game;
+    ui.showBite(false);
+    ui.toast('Hooked!', 'good', 900);
+    audio.splash(0.8);
+    cam.addShake(0.5);
+    world.particles.splash(this.bobPos.x, this.bobPos.z, 0.9);
+    this.game.player.castFlick = -1;
+    this.fishPos.copy(this.bobPos).setY(0);
+    this.setState('hooked');
+  }
+
+  startReel() {
+    const g = this.game;
+    const gear = g.gear();
+    this.homePos.copy(g.player.pos).addScaledVector(this.aim.dir, 1.6).setY(0);
+    if (waterDepthAt(this.homePos.x, this.homePos.z) < 0.3) this.homePos.copy(this.homePos).addScaledVector(this.aim.dir, 1.5);
+    this.reelFrom = this.fishPos.clone();
+    this.side = Math.random() < 0.5 ? -1 : 1;
+    this.rhythm.start({
+      species: this.hooked.species,
+      rarity: this.hooked.species.rarity,
+      window: gear.reel.window,
+      strength: gear.line.strength,
+      offsetMs: g.save.data.settings.offsetMs || 0,
+    });
+    g.cam.mode = g.player.mode === 'boat' ? 'boat' : 'reel';
+    this.setState('reeling');
+  }
+
+  onNoteHit(n) {
+    const { world } = this.game;
+    this.game.player.reelJerk = n.dir > 0 ? 1 : -1;
+    if (n.dir < 0) world.water.addRipple(this.fishPos.x, this.fishPos.z, 0.6);
+  }
+
+  onNoteMiss() {
+    const { world, cam } = this.game;
+    cam.addShake(0.25);
+    world.particles.splash(this.fishPos.x, this.fishPos.z, 0.7);
+    world.water.addRipple(this.fishPos.x, this.fishPos.z, 1);
+  }
+
+  updateReeling(dt, t) {
+    const { world, audio } = this.game;
+    const r = this.rhythm;
+    const k = r.ratio;
+    const running = r.phaseAt(audio.now()) === 'run';
+    // fish slides toward home as progress grows; surges away on runs
+    _v.lerpVectors(this.reelFrom, this.homePos, k * 0.92);
+    const away = _v2.subVectors(this.reelFrom, this.homePos).normalize();
+    const perp = new THREE.Vector3(-away.z, 0, away.x);
+    const sway = Math.sin(t * (running ? 2.2 : 0.9)) * (running ? 2.4 : 1.2) * (1 - k * 0.7) * this.side;
+    _v.addScaledVector(perp, sway);
+    if (running) _v.addScaledVector(away, 2.5 * (1 - k));
+    // keep the fish in water
+    if (waterDepthAt(_v.x, _v.z) < 0.3) _v.copy(this.fishPos);
+    this.fishPos.x = damp(this.fishPos.x, _v.x, running ? 2.5 : 1.6, dt);
+    this.fishPos.z = damp(this.fishPos.z, _v.z, running ? 2.5 : 1.6, dt);
+    this.bobPos.set(this.fishPos.x, 0, this.fishPos.z);
+    this.floatBobber(dt, t, -0.06 - Math.abs(Math.sin(t * 7)) * 0.03);
+
+    this.thrashT -= dt;
+    if (this.thrashT <= 0) {
+      this.thrashT = running ? 0.35 : 0.9 + Math.random() * 0.8;
+      world.particles.splash(this.fishPos.x, this.fishPos.z, running ? 0.6 : 0.35);
+      world.water.addRipple(this.fishPos.x, this.fishPos.z, running ? 0.9 : 0.5);
+    }
+    this.creakT -= dt;
+    if (r.tension > 0.7 && this.creakT <= 0) {
+      this.creakT = 0.25;
+      audio.creak(r.tension);
+    }
+  }
+
+  onReelEnd(result) {
+    const g = this.game;
+    if (result === 'caught') {
+      this.setState('landing');
+      const sp = this.hooked.species;
+      this.caughtMesh = createFishMesh(sp);
+      // a touch bigger than life so it reads on screen
+      this.caughtMesh.scale.setScalar(sp.size * (1.35 + this.hooked.sizeT * 0.3));
+      g.scene.add(this.caughtMesh);
+      this.landFrom = this.fishPos.clone().setY(0);
+      g.audio.splash(1.2);
+      g.world.particles.splash(this.fishPos.x, this.fishPos.z, 1.3);
+      g.world.water.addRipple(this.fishPos.x, this.fishPos.z, 1.5);
+      g.cam.addShake(0.3);
+    } else {
+      this.setState('snapped');
+      g.audio.snap();
+      g.cam.addShake(0.8);
+      g.ui.toast('SNAP! The line broke...', 'bad', 2200);
+      g.cam.mode = g.player.mode === 'boat' ? 'boat' : 'follow';
+      this.fleeing = true;
+      this.bobPos.copy(this.tipWorld(new THREE.Vector3()));
+      this.bobVel.set(0, 3, 0);
+      setTimeout(() => this.rhythm.hide(), 600);
+    }
+  }
+
+  updateLanding(dt, t) {
+    const g = this.game;
+    const k = clamp(this.stateT / 0.85, 0, 1);
+    const hands = g.player.showAnchor(new THREE.Vector3());
+    const m = this.caughtMesh;
+    m.position.lerpVectors(this.landFrom, hands, k);
+    m.position.y += Math.sin(k * Math.PI) * 2.2;
+    m.rotation.set(-Math.PI / 2 + k * Math.PI * 2.5, g.player.heading + Math.PI / 2, 0);
+    animateFish(m, t, 1, 1);
+    if (k >= 1) this.beginShow();
+  }
+
+  beginShow() {
+    const g = this.game;
+    const { species, lbs, sizeT } = this.hooked;
+    const value = fishValue(species, sizeT);
+    const res = g.recordCatch(species, lbs, value);
+    this.setState('show');
+    g.player.showing = true;
+    g.cam.mode = 'show';
+    this.rhythm.hide();
+    const stars = RARITIES[species.rarity].stars;
+    g.audio.fanfare(stars);
+    setTimeout(() => g.audio.coin(Math.min(8, Math.ceil(value / 15))), 450);
+    if (stars >= 3) g.world.particles.sparkle(g.player.pos.x, g.player.pos.y + 1.6, g.player.pos.z, 30 + stars * 10);
+    g.ui.showCatch({ species, lbs, value, isNew: res.isNew, best: res.best, record: res.record, stats: this.rhythm.stats, maxCombo: this.rhythm.maxCombo });
+  }
+
+  finishShow() {
+    const g = this.game;
+    g.ui.hideCatch();
+    g.player.showing = false;
+    g.cam.mode = g.player.mode === 'boat' ? 'boat' : 'follow';
+    if (this.caughtMesh) {
+      g.scene.remove(this.caughtMesh);
+      this.caughtMesh = null;
+    }
+    this.bobPos.copy(this.tipWorld(new THREE.Vector3()));
+    this.bobVel.set(0, 0, 0);
+    g.audio.ui('close');
+    this.setState('idle');
+  }
+
+  // shadow of the fish: approaches during the wait, fights on the line
+  updateShadow(dt, t) {
+    const s = this.shadow;
+    let targetOpacity = 0;
+    const p = this.shadowPos;
+    if (this.hooked && ['waiting', 'nibble', 'bite', 'hooked', 'reeling'].includes(this.state)) {
+      const scale = this.shadowScale;
+      s.scale.setScalar(scale);
+      if (this.state === 'waiting') {
+        const lead = 3.2;
+        if (this.waitTimer < lead && !this.fleeing) {
+          const k = 1 - this.waitTimer / lead;
+          const r = 0.6 + (1 - k) * 5;
+          const a = this.approach + Math.sin(t * 0.8) * 0.3;
+          const tx = this.bobPos.x + Math.sin(a) * r, tz = this.bobPos.z + Math.cos(a) * r;
+          if (this.shadowOpacity < 0.02) p.set(tx, 0, tz);
+          p.x = damp(p.x, tx, 3, dt);
+          p.z = damp(p.z, tz, 3, dt);
+          targetOpacity = 0.42 * Math.min(1, k * 2);
+          this.shadowHeading = Math.atan2(this.bobPos.x - p.x, this.bobPos.z - p.z);
+        } else if (this.fleeing) {
+          p.x += Math.sin(this.shadowHeading) * dt * 6;
+          p.z += Math.cos(this.shadowHeading) * dt * 6;
+          if (this.shadowOpacity < 0.03) this.fleeing = false;
+        }
+      } else if (this.state === 'nibble' || this.state === 'bite') {
+        const r = this.state === 'bite' ? 0.15 : 0.45 + Math.sin(t * 5) * 0.15;
+        const tx = this.bobPos.x + Math.sin(this.approach) * r, tz = this.bobPos.z + Math.cos(this.approach) * r;
+        p.x = damp(p.x, tx, 6, dt);
+        p.z = damp(p.z, tz, 6, dt);
+        targetOpacity = 0.5;
+        this.shadowHeading = Math.atan2(this.bobPos.x - p.x, this.bobPos.z - p.z);
+      } else {
+        // on the line: face away from the angler, wiggle hard
+        const behindX = this.fishPos.x - this.homePos.x, behindZ = this.fishPos.z - this.homePos.z;
+        const want = Math.atan2(behindX, behindZ);
+        this.shadowHeading = want + Math.sin(t * 11) * 0.35;
+        p.x = this.fishPos.x + Math.sin(want) * scale * 0.4;
+        p.z = this.fishPos.z + Math.cos(want) * scale * 0.4;
+        targetOpacity = 0.55;
+      }
+    } else if (this.fleeing || this.state === 'snapped' || this.state === 'retrieving') {
+      p.x += Math.sin(this.shadowHeading) * dt * 7;
+      p.z += Math.cos(this.shadowHeading) * dt * 7;
+    }
+    this.shadowOpacity = damp(this.shadowOpacity, targetOpacity, 3, dt);
+    s.material.opacity = this.shadowOpacity;
+    s.visible = this.shadowOpacity > 0.01;
+    s.position.set(p.x, waveHeight(p.x, p.z, t) + 0.02, p.z);
+    s.rotation.y = this.shadowHeading;
+  }
+
+  updateLine(tip, t) {
+    const pos = this.line.geometry.attributes.position;
+    const show = this.state !== 'snapped' && this.state !== 'show' && this.state !== 'landing';
+    this.line.visible = show;
+    if (!show) return;
+    const end = this.bobPos;
+    const dist = tip.distanceTo(end);
+    let sag = 0;
+    if (this.state === 'flying') sag = dist * 0.1;
+    else if (['waiting', 'nibble'].includes(this.state)) sag = dist * 0.09;
+    else if (this.state === 'bite') sag = dist * 0.03;
+    else if (this.state === 'reeling') sag = dist * 0.035 * (1 - Math.min(1, this.rhythm.tension * 1.3));
+    for (let i = 0; i < LINE_POINTS; i++) {
+      const k = i / (LINE_POINTS - 1);
+      let x = tip.x + (end.x - tip.x) * k;
+      let y = tip.y + (end.y - tip.y) * k - Math.sin(k * Math.PI) * sag;
+      let z = tip.z + (end.z - tip.z) * k;
+      if (sag > 0 && k > 0.05) y = Math.max(y, waveHeight(x, z, t) + 0.005);
+      pos.setXYZ(i, x, y, z);
+    }
+    pos.needsUpdate = true;
+    const tension = this.state === 'reeling' ? this.rhythm.tension : 0;
+    this.lineMat.color.set(tension > 0.72 ? '#ffb3a8' : this.game.gear().line.color);
+  }
+
+  updateRodPose(dt, t) {
+    const { player } = this.game;
+    let bend = 0.05;
+    let side = 0;
+    if (this.state === 'reeling') {
+      bend = 0.5 + this.rhythm.tension * 1.4 + Math.sin(t * 13) * 0.05 * this.rhythm.tension;
+      side = Math.sin(t * 0.9) * 0.4 * this.side;
+    } else if (this.state === 'hooked') bend = 1.3;
+    else if (this.state === 'bite') bend = 0.4 + Math.sin(t * 20) * 0.08;
+    else if (this.state === 'nibble') bend = 0.15 + this.bobDip * 1.5;
+    else if (this.state === 'waiting') bend = 0.12;
+    this.rodBend = damp(this.rodBend || 0, bend, 10, dt);
+    player.rod.setBend(this.rodBend, side);
+    this.reelSpin *= Math.exp(-dt * 3);
+    player.rod.crank.rotation.x += (this.state === 'retrieving' ? -25 : -this.reelSpin * 12) * dt;
+    player.fishingState = this.state;
+    player.tension = this.state === 'reeling' ? this.rhythm.tension : 0;
+    player.chargePower = this.state === 'charging' ? this.power : 0;
+  }
+}

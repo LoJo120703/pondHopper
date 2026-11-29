@@ -1,0 +1,193 @@
+import * as THREE from 'three';
+import { coinSVG, gearSVG, fishSVG, stars } from './icons.js';
+import { RARITIES } from '../data/fish.js';
+import { uiScale } from './scale.js';
+
+const _v = new THREE.Vector3();
+
+function el(html) {
+  const t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild;
+}
+
+export class HUD {
+  constructor(root) {
+    this.root = root;
+    this.dom = el(`
+      <div id="hud" class="hidden">
+        <div class="hud-tl">
+          <div class="money pill">${coinSVG}<span class="money-val">0</span><span class="money-delta"></span></div>
+          <div class="area-chip">Willow Pond</div>
+        </div>
+        <div class="hud-tr">
+          <button class="hud-btn" data-act="log" title="Fish log (Tab)">${fishIconSmall()}<span>Fish Log</span><kbd>Tab</kbd></button>
+          <button class="hud-btn hidden" data-act="map" title="World map (M)">${mapIconSmall()}<span>Map</span><kbd>M</kbd></button>
+          <button class="hud-btn icon-only" data-act="pause" title="Menu (Esc)">${gearIconSmall()}</button>
+        </div>
+        <div class="gear-strip"></div>
+        <div class="prompt hidden"><kbd>E</kbd><span class="prompt-text"></span></div>
+        <div class="power hidden">
+          <div class="power-label">CAST POWER</div>
+          <div class="power-track"><div class="power-sweet"></div><div class="power-fill"></div></div>
+        </div>
+        <div class="bite hidden"><span>!</span></div>
+        <div class="toasts"></div>
+        <div class="controls-hint"></div>
+      </div>
+    `);
+    root.appendChild(this.dom);
+    this.catchCard = el('<div class="catch-card hidden"></div>');
+    root.appendChild(this.catchCard);
+    this.$ = (s) => this.dom.querySelector(s);
+    this.moneyShown = 0;
+    this.moneyTarget = 0;
+    this.onAction = null;
+    this.dom.querySelectorAll('[data-act]').forEach((b) =>
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.onAction) this.onAction(b.dataset.act);
+      }));
+    this.setHint('foot');
+  }
+
+  show(v = true) {
+    this.dom.classList.toggle('hidden', !v);
+  }
+
+  setMoney(n, animate = true) {
+    this.moneyTarget = n;
+    if (!animate) this.moneyShown = n;
+    const delta = n - this.lastMoney;
+    if (animate && this.lastMoney !== undefined && delta !== 0) {
+      const d = this.$('.money-delta');
+      d.textContent = (delta > 0 ? '+' : '-') + '$' + Math.abs(delta);
+      d.className = 'money-delta show ' + (delta > 0 ? 'up' : 'down');
+      clearTimeout(this._deltaT);
+      this._deltaT = setTimeout(() => (d.className = 'money-delta'), 1600);
+      this.$('.money').classList.remove('bump');
+      void this.$('.money').offsetWidth;
+      this.$('.money').classList.add('bump');
+    }
+    this.lastMoney = n;
+    this.renderMoney();
+  }
+
+  renderMoney() {
+    this.$('.money-val').textContent = '$' + Math.round(this.moneyShown).toLocaleString();
+  }
+
+  setGear(gear) {
+    const strip = this.$('.gear-strip');
+    strip.innerHTML = ['rod', 'reel', 'line', 'lure']
+      .map((slot) => `<div class="gear-chip" title="${gear[slot].name}">${gearSVG(slot, gear[slot].color, 30)}<span>${gear[slot].name}</span></div>`)
+      .join('');
+  }
+
+  setMapAvailable(v) {
+    this.$('[data-act="map"]').classList.toggle('hidden', !v);
+  }
+
+  setHint(mode) {
+    const hints = {
+      foot: '<b>WASD</b> walk · <b>Hold click</b> cast · <b>Right-drag</b> look · <b>Scroll</b> zoom',
+      boat: '<b>W/S</b> row · <b>A/D</b> turn · <b>Stop</b> to cast · <b>E</b> near dock to step off',
+      wait: '<b>Wait for the big dip</b>, then click · <b>Click</b> to reel in early',
+      reel: '<b>Scroll ↓</b> on teal notes · <b>Scroll ↑</b> on orange notes',
+    };
+    this.$('.controls-hint').innerHTML = hints[mode] || '';
+  }
+
+  setPrompt(text) {
+    const p = this.$('.prompt');
+    if (!text) {
+      p.classList.add('hidden');
+      this._prompt = null;
+      return;
+    }
+    if (text !== this._prompt) {
+      this.$('.prompt-text').textContent = text;
+      this._prompt = text;
+    }
+    p.classList.remove('hidden');
+  }
+
+  showPower(v) {
+    const p = this.$('.power');
+    p.classList.remove('hidden');
+    this.$('.power-fill').style.width = `${(v * 100).toFixed(1)}%`;
+    p.classList.toggle('sweet', v > 0.93);
+  }
+
+  hidePower() {
+    this.$('.power').classList.add('hidden');
+  }
+
+  showBite(v) {
+    this.$('.bite').classList.toggle('hidden', !v);
+  }
+
+  positionBite(pos, camera) {
+    _v.copy(pos);
+    _v.y += 0.9;
+    _v.project(camera);
+    const b = this.$('.bite');
+    const z = uiScale();
+    b.style.left = `${(((_v.x + 1) / 2) * innerWidth) / z}px`;
+    b.style.top = `${(((1 - _v.y) / 2) * innerHeight) / z}px`;
+  }
+
+  toast(text, kind = 'info', ms = 2000) {
+    const box = this.$('.toasts');
+    const t = el(`<div class="toast ${kind}">${text}</div>`);
+    box.appendChild(t);
+    while (box.children.length > 3) box.firstElementChild.remove();
+    setTimeout(() => t.classList.add('out'), ms);
+    setTimeout(() => t.remove(), ms + 400);
+  }
+
+  showCatch({ species, lbs, value, isNew, best, record, stats, maxCombo }) {
+    const r = RARITIES[species.rarity];
+    const total = stats.perfect + stats.good + stats.miss;
+    const acc = total ? Math.round(((stats.perfect + stats.good * 0.6) / total) * 100) : 100;
+    this.catchCard.innerHTML = `
+      <div class="cc-inner" style="--rar:${r.color}">
+        ${isNew ? '<div class="cc-ribbon">NEW SPECIES!</div>' : record ? '<div class="cc-ribbon gold">NEW RECORD!</div>' : ''}
+        <div class="cc-rarity" style="background:${r.color}">${r.label}</div>
+        <div class="cc-stars">${stars(r.stars, 5, r.color)}</div>
+        <div class="cc-fish">${fishSVG(species, { size: 220 })}</div>
+        <h2>${species.name}</h2>
+        <div class="cc-row"><div><small>Weight</small><b>${lbs.toFixed(1)} lb</b></div><div><small>Best</small><b>${best.toFixed(1)} lb</b></div><div><small>Sold for</small><b class="cc-money">+$${value}</b></div></div>
+        <p class="cc-blurb">${species.blurb}</p>
+        <div class="cc-stats"><span>Perfect <b>${stats.perfect}</b></span><span>Good <b>${stats.good}</b></span><span>Miss <b>${stats.miss}</b></span><span>Max combo <b>${maxCombo}</b></span><span>Accuracy <b>${acc}%</b></span></div>
+        <div class="cc-continue">Click to keep fishing</div>
+      </div>`;
+    this.catchCard.classList.remove('hidden');
+    requestAnimationFrame(() => this.catchCard.classList.add('in'));
+  }
+
+  hideCatch() {
+    this.catchCard.classList.remove('in');
+    setTimeout(() => this.catchCard.classList.add('hidden'), 250);
+  }
+
+  update(dt) {
+    if (Math.abs(this.moneyShown - this.moneyTarget) > 0.5) {
+      this.moneyShown += (this.moneyTarget - this.moneyShown) * Math.min(1, dt * 6);
+      this.renderMoney();
+    } else if (this.moneyShown !== this.moneyTarget) {
+      this.moneyShown = this.moneyTarget;
+      this.renderMoney();
+    }
+  }
+}
+
+function fishIconSmall() {
+  return '<svg viewBox="0 0 32 20" width="26" height="16" aria-hidden="true"><path d="M4 10 L-2 4 L-2 16 Z" transform="translate(4 0)" fill="#3f9aa0"/><ellipse cx="17" cy="10" rx="11" ry="7" fill="#3f9aa0"/><circle cx="22" cy="8" r="1.8" fill="#fff8ea"/></svg>';
+}
+function mapIconSmall() {
+  return '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 6 L9 4 L15 6 L21 4 L21 18 L15 20 L9 18 L3 20 Z" fill="#f2dca0" stroke="#6b4a2e" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4 L9 18 M15 6 L15 20" stroke="#6b4a2e" stroke-width="1.5"/><circle cx="12" cy="11" r="2" fill="#e2574c"/></svg>';
+}
+function gearIconSmall() {
+  return '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="#6b4a2e" stroke-width="2.6" stroke-linecap="round"/></svg>';
+}

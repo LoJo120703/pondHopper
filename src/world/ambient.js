@@ -1,0 +1,226 @@
+import * as THREE from 'three';
+import { toon } from './materials.js';
+import { waveHeight } from './water.js';
+import { shoreDistance, waterDepthAt, SHORE_Z } from './terrain.js';
+import { createFishMesh, animateFish, createFishShadow } from '../fishing/fishModel.js';
+import { POND_FISH } from '../data/fish.js';
+
+// Deep holes with bubbling water. Casting near one boosts rare bites.
+export const HOTSPOTS = [
+  { x: -14, z: -6, r: 5 },
+  { x: 18, z: 12, r: 5 },
+  { x: 4, z: -30, r: 5 },
+];
+
+export function hotspotAt(x, z) {
+  return HOTSPOTS.some((h) => Math.hypot(x - h.x, z - h.z) < h.r);
+}
+
+function randomWaterPoint(minOut, maxOut, near) {
+  for (let i = 0; i < 40; i++) {
+    const x = near ? near.x + (Math.random() - 0.5) * 50 : (Math.random() - 0.5) * 120;
+    const z = near ? near.z - Math.random() * 40 : (Math.random() - 0.5) * 120;
+    const d = shoreDistance(x, z);
+    if (d > minOut && d < maxOut) return { x, z };
+  }
+  return { x: 0, z: 20 };
+}
+
+function createBird() {
+  const g = new THREE.Group();
+  const mat = toon('#3b3f4a');
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.35, 3, 6), mat);
+  body.rotation.x = Math.PI / 2;
+  g.add(body);
+  const wings = [];
+  for (const sx of [-1, 1]) {
+    const wg = new THREE.BufferGeometry();
+    wg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.15, sx * 0.9, 0, -0.05, 0, 0, -0.2], 3));
+    wg.computeVertexNormals();
+    const w = new THREE.Mesh(wg, toon('#4a4f5c', { side: THREE.DoubleSide }));
+    g.add(w);
+    wings.push(w);
+  }
+  g.userData.wings = wings;
+  return g;
+}
+
+function createDragonfly() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.22, 2, 5), toon('#2fb5a8'));
+  body.rotation.x = Math.PI / 2;
+  g.add(body);
+  const wingMat = new THREE.MeshBasicMaterial({ color: '#dff6ff', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+  const wings = [];
+  for (const sx of [-1, 1]) {
+    for (const off of [0.04, -0.03]) {
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.05), wingMat);
+      w.position.set(sx * 0.1, 0.01, off);
+      w.rotation.x = -Math.PI / 2;
+      g.add(w);
+      wings.push(w);
+    }
+  }
+  g.userData.wings = wings;
+  return g;
+}
+
+export function createAmbient(scene, water, particles) {
+  const group = new THREE.Group();
+  scene.add(group);
+
+  // birds circling high over the pond
+  const birds = [];
+  for (let i = 0; i < 6; i++) {
+    const b = createBird();
+    b.userData.r = 30 + Math.random() * 25;
+    b.userData.h = 22 + Math.random() * 14;
+    b.userData.a = Math.random() * Math.PI * 2;
+    b.userData.s = 0.09 + Math.random() * 0.05;
+    b.userData.cx = (Math.random() - 0.5) * 30;
+    b.userData.cz = -10 + (Math.random() - 0.5) * 30;
+    b.scale.setScalar(1.2);
+    group.add(b);
+    birds.push(b);
+  }
+
+  // dragonflies near the reeds by the dock
+  const flies = [];
+  for (let i = 0; i < 4; i++) {
+    const f = createDragonfly();
+    f.userData.home = new THREE.Vector3(i < 2 ? -4.5 : 7, 0.9, SHORE_Z - 0.5 + Math.random());
+    f.userData.target = f.userData.home.clone();
+    f.userData.wait = Math.random() * 2;
+    f.position.copy(f.userData.home);
+    group.add(f);
+    flies.push(f);
+  }
+
+  // wandering fish shadows in the shallows
+  const shadows = [];
+  for (let i = 0; i < 7; i++) {
+    const s = createFishShadow(0.5 + Math.random() * 0.5);
+    const p = randomWaterPoint(3, 30);
+    s.position.set(p.x, 0.03, p.z);
+    s.userData = { target: randomWaterPoint(3, 30), speed: 0.4 + Math.random() * 0.5, heading: 0, opacity: 0 };
+    group.add(s);
+    shadows.push(s);
+  }
+
+  // occasional jumping fish
+  const jumpers = POND_FISH.slice(0, 5).map((sp) => {
+    const m = createFishMesh(sp);
+    m.visible = false;
+    group.add(m);
+    return m;
+  });
+  let jumpTimer = 4;
+  let jump = null;
+
+  let smokeTimer = 0;
+  let bubbleTimer = 0;
+  let chimney = null;
+
+  return {
+    group,
+    setChimney(v) {
+      chimney = v;
+    },
+    // keepAway: point to steer shadows away from (e.g. the bobber when not biting)
+    update(dt, t, focus) {
+      birds.forEach((b) => {
+        const u = b.userData;
+        u.a += dt * u.s;
+        const x = u.cx + Math.cos(u.a) * u.r, z = u.cz + Math.sin(u.a) * u.r;
+        b.position.set(x, u.h + Math.sin(t * 0.5 + u.r) * 1.5, z);
+        b.rotation.y = -u.a;
+        b.rotation.z = 0.25;
+        const flap = Math.sin(t * 9 + u.r) * 0.6 * (Math.sin(t * 0.7 + u.r) > -0.2 ? 1 : 0.1);
+        u.wings[0].rotation.z = flap;
+        u.wings[1].rotation.z = -flap;
+      });
+
+      flies.forEach((f) => {
+        const u = f.userData;
+        u.wait -= dt;
+        if (u.wait <= 0) {
+          u.wait = 0.6 + Math.random() * 2.2;
+          u.target.set(u.home.x + (Math.random() - 0.5) * 5, 0.4 + Math.random() * 1.2, u.home.z + (Math.random() - 0.5) * 4);
+        }
+        const dx = u.target.x - f.position.x, dz = u.target.z - f.position.z;
+        f.position.lerp(u.target, 1 - Math.exp(-dt * 4));
+        if (Math.abs(dx) + Math.abs(dz) > 0.05) f.rotation.y = Math.atan2(dx, dz);
+        f.position.y += Math.sin(t * 7 + u.home.x) * 0.003;
+        u.wings.forEach((w, i) => (w.rotation.y = Math.sin(t * 60 + i) * 0.4));
+      });
+
+      shadows.forEach((s) => {
+        const u = s.userData;
+        const dx = u.target.x - s.position.x, dz = u.target.z - s.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 1) u.target = randomWaterPoint(3, 30);
+        const want = Math.atan2(dx, dz);
+        let diff = ((want - u.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        u.heading += diff * Math.min(1, dt * 1.5);
+        const sp = u.speed * (0.7 + 0.3 * Math.sin(t * 2 + u.speed * 10));
+        s.position.x += Math.sin(u.heading) * sp * dt;
+        s.position.z += Math.cos(u.heading) * sp * dt;
+        s.position.y = waveHeight(s.position.x, s.position.z, t) + 0.015;
+        s.rotation.y = u.heading + Math.sin(t * 6 + u.speed * 20) * 0.12;
+        // only show when close enough to read, fade by depth
+        const camD = focus ? Math.hypot(s.position.x - focus.x, s.position.z - focus.z) : 0;
+        const vis = camD < 35 && waterDepthAt(s.position.x, s.position.z) > 0.4 ? 0.28 : 0;
+        u.opacity += (vis - u.opacity) * Math.min(1, dt * 2);
+        s.material.opacity = u.opacity;
+      });
+
+      jumpTimer -= dt;
+      if (!jump && jumpTimer <= 0 && focus) {
+        jumpTimer = 5 + Math.random() * 9;
+        const p = randomWaterPoint(6, 40, focus);
+        const fish = jumpers[Math.floor(Math.random() * jumpers.length)];
+        jump = { fish, x: p.x, z: p.z, t: 0, dir: Math.random() * Math.PI * 2, h: 0.6 + Math.random() * 0.5 };
+        fish.visible = true;
+        particles.splash(p.x, p.z, 0.5);
+        water.addRipple(p.x, p.z, 0.8);
+      }
+      if (jump) {
+        jump.t += dt;
+        const T = 0.75;
+        const k = jump.t / T;
+        const f = jump.fish;
+        const fx = Math.sin(jump.dir), fz = Math.cos(jump.dir);
+        f.position.set(jump.x + fx * k * 1.2, Math.sin(k * Math.PI) * jump.h - 0.1, jump.z + fz * k * 1.2);
+        f.rotation.set(-Math.cos(k * Math.PI) * 1.1, jump.dir, 0);
+        animateFish(f, t, 1, 0.5);
+        if (k >= 1) {
+          particles.splash(f.position.x, f.position.z, 0.6);
+          water.addRipple(f.position.x, f.position.z, 1);
+          f.visible = false;
+          jump = null;
+        }
+      }
+
+      if (chimney) {
+        smokeTimer -= dt;
+        if (smokeTimer <= 0) {
+          smokeTimer = 0.55 + Math.random() * 0.4;
+          particles.puff(chimney.x, chimney.y, chimney.z);
+        }
+      }
+
+      bubbleTimer -= dt;
+      if (bubbleTimer <= 0) {
+        bubbleTimer = 0.25;
+        HOTSPOTS.forEach((h) => {
+          if (Math.random() < 0.35) {
+            const a = Math.random() * Math.PI * 2, r = Math.random() * h.r * 0.5;
+            const x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r;
+            particles.drip(x, 0.05, z, 2);
+            if (Math.random() < 0.25) water.addRipple(x, z, 0.35);
+          }
+        });
+      }
+    },
+  };
+}
