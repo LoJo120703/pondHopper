@@ -67,6 +67,7 @@ const fragmentShader = /* glsl */ `
   uniform vec4 uRipples[MAX_RIPPLES];
   uniform vec4 uShadowRects[4];
   uniform vec2 uShadowOffset;
+  uniform vec3 uHoles[3];
   varying vec3 vWorld;
   #include <common>
   #include <fog_pars_fragment>
@@ -149,6 +150,12 @@ const fragmentShader = /* glsl */ `
     float cMask = 1.0 - smoothstep(0.2, 2.4, depth);
     if (cMask > 0.01) col += vec3(0.75, 0.95, 0.9) * caustic(p * 0.8 + vec2(h0, hx) * 0.9, t * 0.7) * cMask * 0.17 * min(1.0, length(uSunColor) * 0.65);
 
+    // deep holes (fishing hotspots) read as darker, richer water
+    for (int i = 0; i < 3; i++) {
+      float hd = length(p - uHoles[i].xy) / uHoles[i].z;
+      col = mix(col, uDeep * 0.75, (1.0 - smoothstep(0.3, 1.2, hd)) * 0.6);
+    }
+
     // soft lighter drifting patches
     float patchN = surf(p * 0.45 + 7.0, t * 0.5);
     col = mix(col, col * 1.1 + 0.025, smoothstep(0.6, 0.7, patchN) * 0.4);
@@ -156,7 +163,7 @@ const fragmentShader = /* glsl */ `
     // sun glints, hard-edged for the cartoon look
     vec3 H = normalize(normalize(uSunDir) + V);
     float spec = pow(clamp(dot(N, H), 0.0, 1.0), 700.0);
-    col += uSunColor * (smoothstep(0.45, 0.55, spec) * 1.1 + spec * 0.25);
+    col += uSunColor * (smoothstep(0.62, 0.72, spec) * 1.0 + spec * 0.3);
 
     // painted shadow of the dock, offset away from the sun
     vec2 sp = p - uShadowOffset;
@@ -207,6 +214,7 @@ export function createWater(palette, sunDir) {
       uRipples: { value: Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0)) },
       uShadowRects: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) },
       uShadowOffset: { value: new THREE.Vector2(0, 0) },
+      uHoles: { value: [0, 1, 2].map(() => new THREE.Vector3(0, 0, 0.001)) },
     },
   ]);
   uniforms.uTime = sharedUniforms.uTime;
@@ -236,6 +244,9 @@ export function createWater(palette, sunDir) {
     setShadowRects(rects, offset) {
       rects.slice(0, 4).forEach((r, i) => uniforms.uShadowRects.value[i].set(r.minX, r.minZ, r.maxX, r.maxZ));
       uniforms.uShadowOffset.value.set(offset.x, offset.y);
+    },
+    setHoles(list) {
+      list.slice(0, 3).forEach((h, i) => uniforms.uHoles.value[i].set(h.x, h.z, h.r * 1.3));
     },
     setPalette(p) {
       uniforms.uShallow.value.set(p.waterShallow);

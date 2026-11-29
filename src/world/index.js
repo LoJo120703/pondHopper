@@ -5,7 +5,7 @@ import { createSky, createClouds } from './sky.js';
 import { createProps } from './props.js';
 import { createDock, createShack } from './dock.js';
 import { createParticles } from './particles.js';
-import { createAmbient } from './ambient.js';
+import { createAmbient, HOTSPOTS } from './ambient.js';
 import { createCharacter } from '../actors/character.js';
 import { DOCK, PLATFORM, SHACK } from './layout.js';
 import { heightAt } from './terrain.js';
@@ -62,6 +62,7 @@ export function createWorld(scene) {
   const water = createWater(PALETTE, sunDir);
   scene.add(water.mesh);
   // painted dock shadow on the water (the water shader doesn't sample shadow maps)
+  water.setHoles(HOTSPOTS);
   const dockShadowRects = [
     { minX: -DOCK.width / 2, maxX: DOCK.width / 2, minZ: DOCK.zEnd, maxZ: DOCK.zLand },
     { minX: -PLATFORM.width / 2, maxX: PLATFORM.width / 2, minZ: PLATFORM.zMin, maxZ: PLATFORM.zMax },

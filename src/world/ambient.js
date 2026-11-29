@@ -174,6 +174,18 @@ export function createAmbient(scene, water, particles) {
   let jump = null;
 
   let smokeTimer = 0;
+  // Hotspot bubbles that swell and pop (the dark deep-hole tint is in the water shader).
+  const BUBBLES = 36;
+  const bubbleMesh = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: '#e8fbff', transparent: true, opacity: 0.85 }),
+    BUBBLES,
+  );
+  bubbleMesh.frustumCulled = false;
+  bubbleMesh.renderOrder = 3;
+  group.add(bubbleMesh);
+  const bubbles = Array.from({ length: BUBBLES }, () => ({ life: 0, age: 1, x: 0, z: 0, s: 0 }));
+  const _bm = new THREE.Matrix4();
   let bubbleTimer = 0;
   let chimney = null;
 
@@ -271,16 +283,28 @@ export function createAmbient(scene, water, particles) {
 
       bubbleTimer -= dt;
       if (bubbleTimer <= 0) {
-        bubbleTimer = 0.25;
-        HOTSPOTS.forEach((h) => {
-          if (Math.random() < 0.35) {
-            const a = Math.random() * Math.PI * 2, r = Math.random() * h.r * 0.5;
-            const x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r;
-            particles.drip(x, 0.05, z, 2);
-            if (Math.random() < 0.25) water.addRipple(x, z, 0.35);
-          }
-        });
+        bubbleTimer = 0.12;
+        const h = HOTSPOTS[Math.floor(Math.random() * HOTSPOTS.length)];
+        const b = bubbles.find((q) => q.age >= q.life);
+        if (b) {
+          const ang = Math.random() * Math.PI * 2, r = Math.random() * h.r * 0.55;
+          Object.assign(b, { x: h.x + Math.cos(ang) * r, z: h.z + Math.sin(ang) * r, age: 0, life: 0.8 + Math.random() * 1.2, s: 0.07 + Math.random() * 0.11 });
+        }
       }
+      bubbles.forEach((b, i) => {
+        if (b.age < b.life) {
+          b.age += dt;
+          const k = b.age / b.life;
+          if (b.age >= b.life) {
+            particles.drip(b.x, 0.05, b.z, 2);
+            if (Math.random() < 0.3) water.addRipple(b.x, b.z, 0.3);
+          }
+          const s = b.age < b.life ? b.s * Math.min(1, k * 4) * (1 + k * 0.3) : 0;
+          _bm.makeScale(s, s * 0.8, s).setPosition(b.x, waveHeight(b.x, b.z, t), b.z);
+        } else _bm.makeScale(0, 0, 0);
+        bubbleMesh.setMatrixAt(i, _bm);
+      });
+      bubbleMesh.instanceMatrix.needsUpdate = true;
     },
   };
 }
