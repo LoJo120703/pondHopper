@@ -47,8 +47,10 @@ npm run build      # production build in dist/
   with a short dock and **Bea's Marina**, which sells a gear tier above Gil's plus outboard engines.
   - **Five zones**, each with its own fish: Island Shallows, Weed Bay, Rocky Point, Open Water and the Deep Channel.
     Ten new species, including **Old Mirra**, a legendary that only bites in the deepest part of the channel.
-  - **Engines:** the jon boat comes with a 5 HP outboard. Bigger engines make the boat faster, up to the hull's max HP
-    (15 HP for the jon boat), and they carry over to bigger boats later. The rowboat stays at the pond.
+  - **Boats and engines (Bea's Boats and Engines tabs):** the jon boat comes with a 5 HP tiller outboard and takes up to 15 HP.
+    The **Bass Boat** ($4,500) is a metal-flake fibreglass boat with casting decks, a console and a steering wheel. It takes up to 60 HP.
+    Engines go from 5 to 60 HP (13 to 41 mph), carry over to any boat that fits them, and the outboard's cowling takes the engine's colour.
+    Buying a bigger boat fits the biggest engine you own. The rowboat stays at the pond.
   - **New note types:** *hold* notes (keep scrolling down until the bar ends) and *double* notes (two quick ticks). Each species
     has its own fight personality.
 - River, Coast and Ocean are still placeholders on the map that show their unlock requirements.

@@ -41,15 +41,17 @@ export const GEAR = {
   ],
   boat: [
     { id: 'boat_rowboat', shop: 'gil', name: 'Rowboat', price: 300, color: '#4f9fa0', kind: 'row', desc: 'Paddle anywhere on the pond, reach the deep holes, and open the world map.' },
-    { id: 'boat_jon', shop: 'gil', name: 'Jon Boat', price: 1200, color: '#6b8a6e', kind: 'motor', maxHP: 15, desc: 'Flat-bottomed aluminium with a 5 HP outboard. Your ticket to Lake Mirren.' },
-    { id: 'boat_bass', shop: 'gil', name: 'Bass Boat', price: 4500, color: '#e2574c', kind: 'motor', maxHP: 60, comingSoon: true, desc: 'Fast and sparkly. Opens the Saltmarsh Coast.' },
-    { id: 'boat_trawler', shop: 'gil', name: 'Trawler', price: 18000, color: '#f2b134', kind: 'motor', maxHP: 150, comingSoon: true, desc: 'A proper sea boat for the open ocean.' },
+    { id: 'boat_jon', shop: 'gil', name: 'Jon Boat', price: 1200, color: '#6b8a6e', kind: 'motor', model: 'jon', maxHP: 15, desc: 'Flat-bottomed aluminium with a 5 HP outboard. Your ticket to Lake Mirren.' },
+    { id: 'boat_bass', shop: 'bea', name: 'Bass Boat', price: 4500, color: '#e2574c', kind: 'motor', model: 'bass', maxHP: 60, desc: 'Metal-flake fibreglass with a casting deck and a proper console. Takes up to 60 HP. Your ride to the Saltmarsh Coast, one day.' },
+    { id: 'boat_trawler', shop: 'bea', name: 'Trawler', price: 18000, color: '#f2b134', kind: 'motor', maxHP: 150, comingSoon: true, desc: 'A proper sea boat for the open ocean.' },
   ],
   engine: [
     { id: 'eng_5', shop: 'bea', name: '5 HP Outboard', price: 0, hp: 5, color: '#8f8a80', stock: true, desc: 'The little motor that came with your jon boat.' },
     { id: 'eng_9', shop: 'bea', name: '9.9 HP Outboard', price: 600, hp: 9.9, color: '#3fa7d6', desc: 'Twice the shove. Gets you across the lake before lunch.' },
     { id: 'eng_15', shop: 'bea', name: '15 HP Outboard', price: 1400, hp: 15, color: '#e2574c', desc: 'The most a jon boat can handle. Hold onto your hat.' },
-    { id: 'eng_25', shop: 'bea', name: '25 HP Outboard', price: 3000, hp: 25, color: '#2b3a55', desc: 'Too much motor for a jon boat. Needs a bigger hull.' },
+    { id: 'eng_25', shop: 'bea', name: '25 HP Outboard', price: 3000, hp: 25, color: '#2b3a55', desc: 'Too much motor for a jon boat. Needs a bass boat.' },
+    { id: 'eng_40', shop: 'bea', name: '40 HP Outboard', price: 5200, hp: 40, color: '#f2b134', desc: 'Puts the bass boat up on plane in a heartbeat.' },
+    { id: 'eng_60', shop: 'bea', name: '60 HP Outboard', price: 9500, hp: 60, color: '#1d1d22', desc: 'Everything a bass boat can take. The lake gets small fast.' },
   ],
 };
 
@@ -85,7 +87,8 @@ export function gearStat(slot, item) {
       const best = Object.entries(item.rarityMult).sort((a, b) => b[1] - a[1])[0][0];
       return { label: 'Attracts', value: best[0].toUpperCase() + best.slice(1), n: 1 / item.waitMult - 0.4 };
     }
-    case 'engine': return { label: 'Jon boat speed', value: `${item.hp} HP · ${motorSpeed(Math.min(item.hp, 15)).toFixed(1)} m/s`, n: item.hp / 25 };
+    case 'engine': return { label: 'Top speed', value: `${item.hp} HP · ${Math.round(motorSpeed(item.hp) * 2.237)} mph`, n: item.hp / 60 };
+    case 'boat': return item.maxHP ? { label: 'Max engine', value: `${item.maxHP} HP`, n: item.maxHP / 150 } : null;
     default: return null;
   }
 }

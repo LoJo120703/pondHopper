@@ -20,7 +20,7 @@ import { DevMode } from './dev.js';
 import { HUD } from './ui/hud.js';
 import { Panels } from './ui/panels.js';
 import { applyUiScale } from './ui/scale.js';
-import { GEAR, GEAR_BY_ID, bestEngineFor } from './data/gear.js';
+import { GEAR, GEAR_BY_ID, bestEngineFor, motorSpeed } from './data/gear.js';
 import { FISH_BY_ID } from './data/fish.js';
 import { AREA_BY_ID } from './data/areas.js';
 import { DAY_LENGTH, isNight } from './world/daycycle.js';
@@ -201,11 +201,13 @@ class Game {
   refreshBoat() {
     const item = this.boatItem();
     this.boat.setOwned(!!item);
+    if (item && item.model) this.boat.setModel(item.model);
     if (item && item.kind === 'motor') {
       const s = this.save.data;
       const engine = bestEngineFor(item, s.owned, s.equipped.engine);
       this.boat.engineHP = engine.hp;
       this.boat.engineItem = engine;
+      this.boat.setEngineColor(engine.color);
     }
   }
 
@@ -247,7 +249,7 @@ class Game {
       const motor = GEAR.boat.find((b) => b.kind === 'motor' && s.boats.includes(b.id) && b.maxHP >= item.hp);
       if (motor) {
         s.equipped.engine = item.id;
-        this.ui.toast(`${item.name} bolted on! Top speed ${this.motorTop(item.hp)} m/s`, 'good', 2600);
+        this.ui.toast(`${item.name} bolted on! Top speed ${this.motorTop(item.hp)} mph`, 'good', 2600);
       } else this.ui.toast(`${item.name} is in storage until you own a boat that fits it`, 'info', 3000);
       this.refreshBoat();
     } else {
@@ -261,8 +263,11 @@ class Game {
     this.audio.ui('buy');
   }
 
+  // top speed in mph on the biggest motor boat you own
   motorTop(hp) {
-    return (6 * Math.pow(Math.min(hp, 15) / 5, 0.45)).toFixed(1);
+    const s = this.save.data;
+    const maxHP = Math.max(0, ...GEAR.boat.filter((b) => b.kind === 'motor' && s.boats.includes(b.id)).map((b) => b.maxHP));
+    return Math.round(motorSpeed(Math.min(hp, maxHP)) * 2.237);
   }
 
   equip(slot, item) {
@@ -274,6 +279,16 @@ class Game {
   }
 
   onBoatBought(item) {
+    // a bigger hull: bolt on the biggest engine you already own that fits it
+    if (item.kind === 'motor') {
+      const s = this.save.data;
+      const best = GEAR.engine.filter((e) => s.owned.includes(e.id) && e.hp <= item.maxHP).sort((a, b) => b.hp - a.hp)[0];
+      const cur = GEAR_BY_ID[s.equipped.engine];
+      if (best && (!cur || best.hp > cur.hp)) {
+        s.equipped.engine = best.id;
+        setTimeout(() => this.ui.toast(`Your ${best.name} fits! Bolted onto the ${item.name}`, 'good', 3200), 1600);
+      }
+    }
     this.refreshBoat();
     this.ui.setMapAvailable(true);
     if (item.kind === 'row') {
@@ -281,6 +296,11 @@ class Game {
       this.world.particles.splash(this.boat.pos.x, this.boat.pos.z, 1);
       setTimeout(() => this.ui.toast('Your rowboat is tied up at the end of the dock!', 'gold', 3500), 300);
       setTimeout(() => this.ui.toast('The world map is open: press M', 'info', 3500), 1500);
+    } else if (AREA.boatKind === 'motor') {
+      if (!this.player.mode || this.player.mode === 'foot') this.boat.moor();
+      this.world.water.addRipple(this.boat.pos.x, this.boat.pos.z, 1.5);
+      this.world.particles.splash(this.boat.pos.x, this.boat.pos.z, 1);
+      setTimeout(() => this.ui.toast(`Your ${item.name} is tied up at the marina dock!`, 'gold', 3500), 300);
     } else {
       setTimeout(() => this.ui.toast(`The ${item.name} will be waiting at the lake marina!`, 'gold', 3800), 300);
       setTimeout(() => this.ui.toast('Open the map (M) to get a permit for Lake Mirren', 'info', 3800), 1700);
@@ -434,7 +454,7 @@ class Game {
           prompt = AREA.shop.prompt;
           action = () => panels.show('shop');
         } else if (boat.owned && AREA.onDeck(player.pos.x, player.pos.z) && Math.hypot(player.pos.x - boat.pos.x, player.pos.z - boat.pos.z) < 3.2) {
-          prompt = boat.kind === 'motor' ? 'Hop in the jon boat' : 'Hop in the rowboat';
+          prompt = `Hop in the ${this.boatItem()?.name || 'boat'}`;
           action = () => player.boardBoat(boat);
         }
       } else if (player.mode === 'boat' && boat.speedAbs < 1.2) {

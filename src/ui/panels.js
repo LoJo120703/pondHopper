@@ -109,7 +109,11 @@ export class Panels {
     // the motor boat you own decides which engines fit
     const motorBoat = GEAR.boat.filter((b) => b.kind === 'motor' && s.boats.includes(b.id)).sort((a, b) => b.maxHP - a.maxHP)[0];
     // this shop's stock, plus anything you own from elsewhere so you can swap gear here
-    const items = GEAR[slot].filter((item) => item.shop === AREA.shop.id || s.owned.includes(item.id));
+    // (boats: whatever this shop sells plus the ones you own; rowboats never leave the pond)
+    const items = GEAR[slot].filter((item) => isBoat
+      ? (item.shop === AREA.shop.id || s.boats.includes(item.id)) && !(AREA.boatKind === 'motor' && item.kind === 'row')
+      : item.shop === AREA.shop.id || s.owned.includes(item.id));
+    const atDock = g.boatItem();
     items.forEach((item) => {
       const owned = isBoat ? s.boats.includes(item.id) : s.owned.includes(item.id) || (slot === 'engine' && item.stock && !!motorBoat);
       const equipped = !isBoat && (s.equipped[slot] === item.id || (slot === 'engine' && !s.equipped.engine && item.stock && !!motorBoat));
@@ -120,7 +124,7 @@ export class Panels {
       if (item.comingSoon) btn = '<button class="buy" disabled>Coming soon</button>';
       else if (slot === 'engine' && item.stock && !motorBoat) btn = '<button class="buy" disabled>Comes with a Jon Boat</button>';
       else if (equipped) btn = '<button class="buy equipped" disabled>Equipped ✓</button>';
-      else if (owned && isBoat) btn = '<button class="buy equipped" disabled>Owned ✓</button>';
+      else if (owned && isBoat) btn = `<button class="buy equipped" disabled>${atDock?.id === item.id ? 'At the dock ✓' : 'Owned ✓'}</button>`;
       else if (owned && !fits) btn = '<button class="buy" disabled>Needs a bigger boat</button>';
       else if (owned) btn = '<button class="buy equip" data-act="equip">Equip</button>';
       else if (slot === 'engine' && motorBoat && item.hp > motorBoat.maxHP) btn = `<button class="buy" disabled>Too big for a ${motorBoat.name}</button>`;
@@ -130,7 +134,7 @@ export class Panels {
       const card = el(`<div class="item ${item.comingSoon ? 'soon' : ''} ${equipped ? 'is-eq' : ''}">
         <div class="item-icon" style="--c:${item.color}">${gearSVG(slot, item.color, 54)}</div>
         <div class="item-info">
-          <h3>${item.name} ${owned && !equipped && !isBoat ? '<span class="tag">owned</span>' : ''}${item.shop !== AREA.shop.id && !isBoat ? `<span class="tag">from ${SHOPKEEPERS[item.shop].short}</span>` : ''}</h3>
+          <h3>${item.name} ${owned && !equipped && !isBoat ? '<span class="tag">owned</span>' : ''}${item.shop !== AREA.shop.id ? `<span class="tag">from ${SHOPKEEPERS[item.shop].short}</span>` : ''}</h3>
           <p>${item.desc}</p>
           ${stat ? `<div class="stat"><small>${stat.label}</small><div class="statbar"><i style="width:${Math.min(100, stat.n * 100)}%"></i></div><b class="${better ? 'up' : ''}">${stat.value}${better ? ' ▲' : ''}</b></div>` : ''}
         </div>
@@ -363,7 +367,7 @@ const SHOPKEEPERS = {
   bea: {
     title: "Bea's Marina",
     short: "Bea's",
-    slots: ['rod', 'reel', 'line', 'lure', 'engine'],
+    slots: ['rod', 'reel', 'line', 'lure', 'boat', 'engine'],
     face: beaFace,
     lines: [
       'Ahoy! Gil sends his regards. Mostly complaints.',

@@ -93,6 +93,8 @@ export function gearSVG(slot, color, size = 56) {
       return `<svg ${s}><path d="M32 8 L32 18" ${st}/><ellipse cx="32" cy="36" rx="13" ry="18" fill="${color}" ${st}/><circle cx="32" cy="28" r="3.5" fill="#1d1a18"/><path d="M22 44 Q32 50 42 44" stroke="#4a3626" stroke-width="2" fill="none"/><path d="M32 54 q 0 6 -5 6" ${st} fill="none"/></svg>`;
     case 'boat':
       return `<svg ${s}><path d="M6 34 L58 34 L50 50 L14 50 Z" fill="${color}" ${st}/><path d="M8 38 L56 38" stroke="#fff6e6" stroke-width="3"/><path d="M20 34 L14 18 M44 34 L52 20" ${st}/><path d="M4 56 q 6 -4 12 0 t 12 0 t 12 0 t 12 0 t 12 0" stroke="#3f9aa0" stroke-width="2.5" fill="none"/></svg>`;
+    case 'engine':
+      return `<svg ${s}><rect x="18" y="8" width="26" height="22" rx="10" fill="${color}" ${st}/><path d="M22 18 L40 18" stroke="#fff6e6" stroke-width="3"/><rect x="27" y="30" width="8" height="18" fill="#3a4044" ${st}/><rect x="22" y="46" width="18" height="7" rx="3" fill="#2f3437" ${st}/><path d="M42 50 l8 -5 M42 50 l8 5" ${st}/></svg>`;
     default:
       return '';
   }

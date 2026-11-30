@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toon } from '../world/materials.js';
+import { toon, sharedUniforms } from '../world/materials.js';
 import { waveHeight } from '../world/water.js';
 import { AREA } from '../world/area.js';
 import { part, merge } from '../util/geo.js';
@@ -58,9 +58,39 @@ const JON = {
   flat: true,
 };
 
+// Metal-flake fibreglass bass boat: low and wide, deep-V keel, needle bow.
+const BASS_PROFILE = [[-1, 0], [-0.97, 0.3], [-0.84, 0.56], [-0.45, 0.8], [0, 1], [0.45, 0.8], [0.84, 0.56], [0.97, 0.3], [1, 0]];
+const BASS = {
+  L: 5.3, W: 1.96, D: 0.58,
+  halfWidth(t) {
+    if (t < 0.55) return (this.W / 2) * (0.93 + 0.07 * Math.sin((t / 0.55) * Math.PI / 2));
+    return (this.W / 2) * Math.max(0.02, Math.pow(Math.cos(((t - 0.55) / 0.45) * Math.PI / 2), 0.85));
+  },
+  rimY(t) {
+    return 0.05 + 0.1 * Math.pow(Math.max(0, t - 0.6) / 0.4, 2);
+  },
+  bottomY(t) {
+    return -this.D + 0.4 * Math.pow(Math.max(0, t - 0.62) / 0.38, 1.6);
+  },
+  section(t, u) {
+    const f = u * (BASS_PROFILE.length - 1);
+    const i = Math.min(BASS_PROFILE.length - 2, Math.floor(f));
+    const k = f - i;
+    const sx = BASS_PROFILE[i][0] + (BASS_PROFILE[i + 1][0] - BASS_PROFILE[i][0]) * k;
+    const sy = BASS_PROFILE[i][1] + (BASS_PROFILE[i + 1][1] - BASS_PROFILE[i][1]) * k;
+    const rim = this.rimY(t), yb = this.bottomY(t);
+    const band = sy < 0.1 ? 'stripe' : sy > 0.36 && sy < 0.44 ? 'accent' : sy > 0.66 ? 'bottom' : 'paint';
+    return { x: sx * this.halfWidth(t), y: rim - sy * (rim - yb), band };
+  },
+  NU: 24,
+  colors: { paint: '#d63a3f', accent: '#f2b134', stripe: '#f4f1e8', bottom: '#eceae4', inside: '#3d434b', transom: '#d63a3f', rim: '#c9cdd0' },
+  flat: false,
+  sparkle: true,
+};
+
 function hullGeometry(spec, painted) {
   const NS = 30, NU = spec.NU;
-  const pos = [], col = [];
+  const pos = [], col = [], spark = [];
   const c = new THREE.Color();
   const bands = Object.fromEntries(Object.entries(spec.colors).map(([k, v]) => [k, new THREE.Color(v)]));
   for (let j = 0; j <= NS; j++) {
@@ -71,6 +101,7 @@ function hullGeometry(spec, painted) {
       pos.push(s.x, s.y, z);
       c.copy(painted ? bands[s.band] : bands.inside);
       col.push(c.r, c.g, c.b);
+      spark.push(painted && (s.band === 'paint' || s.band === 'accent') ? 1 : 0);
     }
   }
   const index = [];
@@ -83,6 +114,7 @@ function hullGeometry(spec, painted) {
   let g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('sparkle', new THREE.Float32BufferAttribute(spark, 1));
   g.setIndex(index);
   if (spec.flat) g = g.toNonIndexed(); // crisp panel edges for the metal hull
   g.computeVertexNormals();
@@ -101,6 +133,36 @@ function capGeometry(spec, t) {
   return g;
 }
 
+// Metal-flake paint: tiny flecks that glint as the view angle and time change.
+function addMetalFlake(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = sharedUniforms.uTime;
+    shader.vertexShader = `attribute float sparkle;
+varying float vSparkle;
+varying vec3 vFlakePos;
+` + shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      vSparkle = sparkle;
+      vFlakePos = position * 38.0;`
+    );
+    shader.fragmentShader = `uniform float uTime;
+varying float vSparkle;
+varying vec3 vFlakePos;
+` + shader.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      `#include <dithering_fragment>
+      vec3 flakeCell = floor(vFlakePos);
+      float flakeH = fract(sin(dot(flakeCell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+      vec3 viewDir = normalize(vViewPosition);
+      float glint = fract(flakeH * 17.3 + dot(viewDir, vec3(4.1, 2.7, 3.3)) + uTime * 0.15);
+      float flake = step(0.93, flakeH) * smoothstep(0.82, 1.0, glint);
+      gl_FragColor.rgb += vec3(1.0, 0.93, 0.8) * flake * vSparkle * 0.85;`
+    );
+  };
+  material.customProgramCacheKey = () => 'metal-flake';
+}
+
 function rimCurve(spec, sx) {
   const pts = [];
   for (let j = 0; j <= 20; j++) {
@@ -112,7 +174,9 @@ function rimCurve(spec, sx) {
 
 // Hull shell + inside + caps + a depth-only lid so water never shows inside.
 function buildHull(spec, group, { bowCap = false } = {}) {
-  const outside = new THREE.Mesh(hullGeometry(spec, true), toon(0xffffff, { vertexColors: true, side: THREE.FrontSide }));
+  const outsideMat = toon(0xffffff, { vertexColors: true, side: THREE.FrontSide });
+  if (spec.sparkle) addMetalFlake(outsideMat);
+  const outside = new THREE.Mesh(hullGeometry(spec, true), outsideMat);
   const inside = new THREE.Mesh(hullGeometry(spec, false), toon(0xffffff, { vertexColors: true, side: THREE.BackSide }));
   outside.castShadow = true;
   outside.receiveShadow = inside.receiveShadow = true;
@@ -222,20 +286,48 @@ function buildJonBoat(group) {
   group.add(fittings);
 
   // outboard motor on the transom; pivots to steer, prop spins
-  const motor = new THREE.Group();
+  const { motor, prop, cowlMat } = buildOutboard({ tiller: true });
   motor.position.set(0, S.rimY(0) + 0.06, -S.L / 2 - 0.08);
+  group.add(motor);
+
+  return {
+    spec: S,
+    motor,
+    prop,
+    cowlMat,
+    seatLocal: new THREE.Vector3(-0.12, S.rimY(0.14) - 0.08, -S.L / 2 + 0.14 * S.L + 0.05),
+    sternLocal: -S.L / 2 - 0.3,
+  };
+}
+
+
+// Outboard engine. The cowling takes the engine's colour so upgrades show.
+// tiller = small motors are steered by hand; bigger ones from a console.
+function buildOutboard({ scale = 1, tiller = false } = {}) {
+  const motor = new THREE.Group();
+  const box = new THREE.BoxGeometry(1, 1, 1);
   const mParts = [];
-  mParts.push(part(new THREE.CapsuleGeometry(0.2, 0.22, 4, 10), '#2f3437', { y: 0.2, z: -0.12, sx: 0.85, sz: 1.15 }));
-  mParts.push(part(box, '#e2574c', { y: 0.2, z: -0.12, sx: 0.36, sy: 0.05, sz: 0.5 }));
+  mParts.push(part(box, '#f4f1e8', { y: 0.2, z: -0.12, sx: 0.345, sy: 0.05, sz: 0.48 }));
   mParts.push(part(box, '#3a4044', { y: -0.25, z: -0.1, sx: 0.12, sy: 0.7, sz: 0.16 }));
   mParts.push(part(box, '#2f3437', { y: -0.68, z: -0.12, sx: 0.14, sy: 0.14, sz: 0.36 }));
   mParts.push(part(box, '#3a4044', { y: -0.48, z: -0.14, sx: 0.04, sy: 0.08, sz: 0.3 }));
-  // tiller arm reaching forward to the driver
-  mParts.push(part(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 6), '#2f3437', { x: 0.12, y: 0.15, z: 0.28, rx: Math.PI / 2 - 0.25 }));
-  mParts.push(part(new THREE.CylinderGeometry(0.042, 0.042, 0.16, 8), '#d9503f', { x: 0.12, y: 0.22, z: 0.58, rx: Math.PI / 2 - 0.25 }));
-  const motorMesh = new THREE.Mesh(merge(mParts), toon(0xffffff, { vertexColors: true }));
-  motorMesh.castShadow = true;
-  motor.add(motorMesh);
+  if (tiller) {
+    // tiller arm reaching forward to the driver
+    mParts.push(part(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 6), '#2f3437', { x: 0.12, y: 0.15, z: 0.28, rx: Math.PI / 2 - 0.25 }));
+    mParts.push(part(new THREE.CylinderGeometry(0.042, 0.042, 0.16, 8), '#d9503f', { x: 0.12, y: 0.22, z: 0.58, rx: Math.PI / 2 - 0.25 }));
+  } else {
+    // steering and throttle cables running into the hull
+    mParts.push(part(new THREE.CylinderGeometry(0.025, 0.025, 0.4, 6), '#1d1d22', { x: 0.08, y: 0.05, z: 0.14, rx: Math.PI / 2 - 0.5 }));
+  }
+  const body = new THREE.Mesh(merge(mParts), toon(0xffffff, { vertexColors: true }));
+  body.castShadow = true;
+  motor.add(body);
+  const cowlMat = toon('#2f3437');
+  const cowl = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.22, 4, 10), cowlMat);
+  cowl.position.set(0, 0.2, -0.12);
+  cowl.scale.set(0.85, 1, 1.15);
+  cowl.castShadow = true;
+  motor.add(cowl);
   const prop = new THREE.Group();
   prop.position.set(0, -0.68, -0.33);
   for (let i = 0; i < 3; i++) {
@@ -248,16 +340,128 @@ function buildJonBoat(group) {
     prop.add(holder);
   }
   motor.add(prop);
+  motor.scale.setScalar(scale);
+  return { motor, prop, cowlMat };
+}
+
+// A flat deck that follows the hull's outline between t0 and t1.
+function deckGeometry(spec, t0, t1, y, inset = 0.04, thick = 0.06) {
+  const pts = [];
+  const N = 16;
+  for (let j = 0; j <= N; j++) {
+    const t = t0 + (t1 - t0) * (j / N);
+    pts.push(new THREE.Vector2(spec.halfWidth(t) - inset, -spec.L / 2 + t * spec.L));
+  }
+  for (let j = N; j >= 0; j--) {
+    const t = t0 + (t1 - t0) * (j / N);
+    pts.push(new THREE.Vector2(-spec.halfWidth(t) + inset, -spec.L / 2 + t * spec.L));
+  }
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: thick, bevelEnabled: false });
+  g.rotateX(Math.PI / 2); // shape y -> world z, extrusion points down
+  g.translate(0, y, 0);
+  return g;
+}
+
+function buildBassBoat(group) {
+  const S = BASS;
+  buildHull(S, group, { bowCap: true });
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const zAt = (t) => -S.L / 2 + t * S.L;
+  const floorY = S.rimY(0.4) - 0.42;
+  const deckY = S.rimY(0.62) - 0.1;
+  const rearY = S.rimY(0.1) - 0.1;
+
+  // carpeted casting decks fore and aft, cockpit floor between them
+  const carpet = toon('#4a5058');
+  for (const [t0, t1, y] of [[0.6, 0.955, deckY], [0.015, 0.2, rearY], [0.2, 0.6, floorY]]) {
+    const d = new THREE.Mesh(deckGeometry(S, t0, t1, y), carpet);
+    d.receiveShadow = true;
+    group.add(d);
+  }
+
+  const parts = [];
+  // deck faces (the step down into the cockpit) and rod-locker lids
+  parts.push(part(box, '#3d434b', { y: (deckY + floorY) / 2, z: zAt(0.6), sx: S.halfWidth(0.6) * 2 - 0.1, sy: deckY - floorY, sz: 0.04 }));
+  parts.push(part(box, '#3d434b', { y: (rearY + floorY) / 2, z: zAt(0.2), sx: S.halfWidth(0.2) * 2 - 0.1, sy: rearY - floorY, sz: 0.04 }));
+  for (const sx of [-1, 1]) parts.push(part(box, '#565e68', { x: sx * 0.38, y: deckY + 0.005, z: zAt(0.72), sx: 0.42, sy: 0.012, sz: 0.9 }));
+  parts.push(part(box, '#565e68', { y: rearY + 0.005, z: zAt(0.1), sx: 0.9, sy: 0.012, sz: 0.4 }));
+
+  // console with dash and gauges (driver side)
+  const cz = zAt(0.52), cx = 0.48;
+  parts.push(part(box, '#f4f1e8', { x: cx, y: floorY + 0.32, z: cz, sx: 0.56, sy: 0.64, sz: 0.5 }));
+  parts.push(part(box, '#d63a3f', { x: cx, y: floorY + 0.65, z: cz, sx: 0.58, sy: 0.04, sz: 0.52 }));
+  parts.push(part(box, '#2b2f35', { x: cx, y: floorY + 0.55, z: cz - 0.26, sx: 0.48, sy: 0.18, sz: 0.03, rx: -0.35 }));
+  for (const gx of [-0.12, 0.12]) parts.push(part(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 12), '#f2b134', { x: cx + gx, y: floorY + 0.56, z: cz - 0.28, rx: Math.PI / 2 - 0.35 }));
+  // seats on pedestals: driver, passenger, and one up on the front deck
+  const seat = (x, y, z) => {
+    parts.push(part(new THREE.CylinderGeometry(0.04, 0.05, y - floorY, 8), '#c9cdd0', { x, y: (y + floorY) / 2, z }));
+    parts.push(part(box, '#f4f1e8', { x, y: y + 0.04, z, sx: 0.44, sy: 0.1, sz: 0.42 }));
+    parts.push(part(box, '#d63a3f', { x, y: y - 0.02, z, sx: 0.46, sy: 0.03, sz: 0.44 }));
+    parts.push(part(box, '#f4f1e8', { x, y: y + 0.27, z: z - 0.2, sx: 0.42, sy: 0.4, sz: 0.08, rx: -0.12 }));
+    parts.push(part(box, '#d63a3f', { x, y: y + 0.27, z: z - 0.245, sx: 0.3, sy: 0.25, sz: 0.012, rx: -0.12 }));
+  };
+  const seatY = floorY + 0.42;
+  seat(cx, seatY, zAt(0.36));
+  seat(-cx, seatY, zAt(0.36));
+  seat(0, deckY + 0.36, zAt(0.8));
+  // bow trolling motor, nav lights, stern cleats
+  parts.push(part(box, '#2b2f35', { y: S.rimY(0.95) + 0.02, z: zAt(0.94), sx: 0.18, sy: 0.06, sz: 0.3 }));
+  parts.push(part(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), '#2b2f35', { x: 0.06, y: S.rimY(0.95) - 0.38, z: zAt(0.965) + 0.04, rx: 0.15 }));
+  parts.push(part(new THREE.CapsuleGeometry(0.05, 0.16, 3, 8), '#2b2f35', { x: 0.06, y: S.rimY(0.95) - 0.84, z: zAt(0.965) + 0.1, rx: Math.PI / 2 }));
+  parts.push(part(new THREE.CylinderGeometry(0.012, 0.012, 0.28, 5), '#c9cdd0', { y: S.rimY(0.99) + 0.14, z: zAt(0.985) }));
+  parts.push(part(new THREE.SphereGeometry(0.035, 8, 6), '#f4f1e8', { y: S.rimY(0.99) + 0.29, z: zAt(0.985) }));
+  for (const sx of [-1, 1]) {
+    parts.push(part(new THREE.SphereGeometry(0.025, 6, 4), sx > 0 ? '#3ec46d' : '#e2574c', { x: sx * 0.05, y: S.rimY(0.97) + 0.03, z: zAt(0.97) }));
+    parts.push(part(box, '#c9cdd0', { x: sx * (S.halfWidth(0.08) - 0.08), y: S.rimY(0.08) + 0.02, z: zAt(0.08), sx: 0.04, sy: 0.03, sz: 0.16 }));
+  }
+  const fittings = new THREE.Mesh(merge(parts), toon(0xffffff, { vertexColors: true }));
+  fittings.receiveShadow = fittings.castShadow = true;
+  group.add(fittings);
+
+  // steering wheel (turns as you steer)
+  const wheel = new THREE.Group();
+  wheel.position.set(cx, floorY + 0.5, cz - 0.3);
+  wheel.rotation.x = -0.6;
+  const wheelMat = toon('#1d1d22');
+  wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.018, 6, 18), wheelMat));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 8), toon('#c9cdd0'));
+  hub.rotation.x = Math.PI / 2;
+  wheel.add(hub);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.13, 0.012), wheelMat);
+    spoke.position.set(Math.sin(a) * 0.065, Math.cos(a) * 0.065, 0);
+    spoke.rotation.z = -a;
+    wheel.add(spoke);
+  }
+  const steer = new THREE.Group();
+  steer.add(wheel);
+  group.add(steer);
+
+  // windshield
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.3, 0.015), new THREE.MeshBasicMaterial({ color: '#bfe6ff', transparent: true, opacity: 0.35, depthWrite: false }));
+  glass.position.set(cx, floorY + 0.8, cz + 0.12);
+  glass.rotation.x = -0.45;
+  glass.renderOrder = 4;
+  group.add(glass);
+
+  const { motor, prop, cowlMat } = buildOutboard({ scale: 1.45 });
+  motor.position.set(0, S.rimY(0) + 0.1, -S.L / 2 - 0.1);
   group.add(motor);
 
   return {
     spec: S,
     motor,
     prop,
-    seatLocal: new THREE.Vector3(-0.12, S.rimY(0.14) - 0.08, -S.L / 2 + 0.14 * S.L + 0.05),
-    sternLocal: -S.L / 2 - 0.3,
+    cowlMat,
+    wheel: hub.parent,
+    // the character's hips sit ~0.4 above its origin when seated
+    seatLocal: new THREE.Vector3(cx, seatY - 0.3, zAt(0.36) + 0.04),
+    sternLocal: -S.L / 2 - 0.45,
   };
 }
+
+const BUILDERS = { row: buildRowboat, jon: buildJonBoat, bass: buildBassBoat };
 
 // ---------------------------------------------------------------------------
 
@@ -267,10 +471,8 @@ export class Boat {
     this.game = game;
     this.kind = kind;
     this.group = new THREE.Group();
-    this.parts = kind === 'motor' ? buildJonBoat(this.group) : buildRowboat(this.group);
-    this.spec = this.parts.spec;
-    this.oars = this.parts.oars || [];
-    this.seatLocal = this.parts.seatLocal;
+    this.model = null;
+    this.setModel(kind === 'motor' ? 'jon' : 'row');
     const moor = AREA.boatMoor;
     this.pos = new THREE.Vector3(moor.x, 0, moor.z);
     this.heading = moor.heading;
@@ -290,6 +492,36 @@ export class Boat {
     this.roll = 0;
     this.engineHP = 5;
     game.scene.add(this.group);
+  }
+
+  // swap the hull (e.g. jon boat -> bass boat); keeps position and state
+  setModel(model) {
+    if (model === this.model) return;
+    this.model = model;
+    for (const child of [...this.group.children]) {
+      this.group.remove(child);
+      child.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+      });
+    }
+    this.parts = BUILDERS[model](this.group);
+    this.spec = this.parts.spec;
+    this.oars = this.parts.oars || [];
+    this.seatLocal = this.parts.seatLocal;
+    if (this.engineColor) this.setEngineColor(this.engineColor);
+  }
+
+  setEngineColor(color) {
+    this.engineColor = color;
+    this.parts.cowlMat?.color.set(color);
+  }
+
+  // back to the mooring spot at the dock
+  moor() {
+    const m = AREA.boatMoor;
+    this.pos.set(m.x, 0, m.z);
+    this.heading = m.heading;
+    this.speed = this.angVel = this.throttle = 0;
   }
 
   get topSpeed() {
@@ -432,6 +664,7 @@ export class Boat {
 
   animateMotor(dt, t) {
     this.parts.motor.rotation.y = this.steer * 0.45;
+    if (this.parts.wheel) this.parts.wheel.rotation.z = -this.steer * 1.6;
     this.parts.motor.rotation.x = Math.sin(t * 40) * 0.004 * this.rpm;
     this.parts.prop.rotation.z += dt * (8 + this.rpm * 70) * (this.throttle < -0.05 ? -1 : 1) * (this.rpm > 0.05 ? 1 : 0);
   }

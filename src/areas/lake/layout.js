@@ -7,7 +7,8 @@ export const PLATFORM = { x: 2, width: 5, zMin: -6.5, zMax: -2 };
 export const SHACK = { x: 9, z: 29, w: 5.2, d: 4.4, rotY: -Math.PI / 2 };
 export const SHOP_SPOT = { x: SHACK.x - SHACK.d / 2 - 1.4, z: SHACK.z };
 export const SPAWN = { x: 2, z: 22, heading: Math.PI };
-export const BOAT_MOOR = { x: PLATFORM.x + PLATFORM.width / 2 + 1.05, z: -4.2, heading: Math.PI };
+// far enough off the platform for the widest hull (bass boat)
+export const BOAT_MOOR = { x: PLATFORM.x + PLATFORM.width / 2 + 1.25, z: -4.2, heading: Math.PI };
 export const FIRE = { x: -5, z: 33 };
 export const TENT = { x: -9.5, z: 40, rotY: 2.4 };
 export const TABLE = { x: -1, z: 39.5, rotY: 0.3 };
