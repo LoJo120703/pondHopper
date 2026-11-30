@@ -290,6 +290,71 @@ export class AudioEngine {
     this.tone({ t: t + 0.02, freq: 110, to: 70, dur: 0.15, peak: 0.06 });
   }
 
+  bump(strength = 0.5) {
+    if (!this.ctx) return;
+    const t = this.t;
+    this.tone({ t, freq: 110, to: 55, dur: 0.25, peak: 0.25 * strength + 0.05, type: 'triangle' });
+    this.noiseBurst({ t, dur: 0.2, freq: 500, q: 1, peak: 0.12 * strength + 0.03 });
+  }
+
+  // ---- outboard engine: a continuous drone driven every frame while aboard ----
+  setEngine(rpm, load, hp) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const ctx = this.ctx;
+    if (!this.eng) {
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 2;
+      const o1 = ctx.createOscillator();
+      o1.type = 'sawtooth';
+      const o2 = ctx.createOscillator();
+      o2.type = 'square';
+      const o2g = ctx.createGain();
+      o2g.gain.value = 0.5;
+      // a slow wobble so it sputters like a small two-stroke
+      const wob = ctx.createOscillator();
+      wob.frequency.value = 11;
+      const wobG = ctx.createGain();
+      wobG.gain.value = 0.25;
+      const am = ctx.createGain();
+      am.gain.value = 0.75;
+      wob.connect(wobG).connect(am.gain);
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noise;
+      noise.loop = true;
+      const ng = ctx.createGain();
+      ng.gain.value = 0.25;
+      const nf = ctx.createBiquadFilter();
+      nf.type = 'bandpass';
+      nf.frequency.value = 900;
+      o1.connect(lp);
+      o2.connect(o2g).connect(lp);
+      noise.connect(nf).connect(ng).connect(lp);
+      lp.connect(am).connect(g).connect(this.sfxBus);
+      [o1, o2, wob, noise].forEach((n) => n.start());
+      this.eng = { g, lp, o1, o2, wob, ng };
+    }
+    const e = this.eng;
+    const now = ctx.currentTime;
+    const f = 34 + rpm * 90 + hp * 0.5;
+    e.o1.frequency.setTargetAtTime(f, now, 0.08);
+    e.o2.frequency.setTargetAtTime(f * 0.5, now, 0.08);
+    e.wob.frequency.setTargetAtTime(9 + rpm * 20, now, 0.1);
+    e.lp.frequency.setTargetAtTime(300 + rpm * 1500, now, 0.08);
+    e.ng.gain.setTargetAtTime(0.15 + load * 0.35, now, 0.1);
+    e.g.gain.setTargetAtTime(0.03 + rpm * 0.08, now, 0.08);
+    this.engLast = now;
+  }
+
+  engineStart() {
+    if (!this.ctx) return;
+    const t = this.t;
+    for (let i = 0; i < 3; i++) this.noiseBurst({ t: t + i * 0.09, dur: 0.07, freq: 600 + i * 150, q: 2, peak: 0.12 });
+    this.tone({ t: t + 0.25, freq: 45, to: 80, type: 'sawtooth', dur: 0.4, peak: 0.1, filter: 900 });
+  }
+
   // ---- ambience ----
   startAmbience() {
     const ctx = this.ctx;
@@ -337,6 +402,36 @@ export class AudioEngine {
     }
   }
 
+  // the haunting two-note wail of a loon across the water
+  loon(volume = 1) {
+    if (!this.ctx) return;
+    const t = this.t;
+    const ctx = this.ctx;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(620, t);
+    o.frequency.linearRampToValueAtTime(880, t + 0.5);
+    o.frequency.setValueAtTime(880, t + 1.1);
+    o.frequency.linearRampToValueAtTime(740, t + 1.4);
+    o.frequency.linearRampToValueAtTime(980, t + 1.9);
+    const vib = ctx.createOscillator();
+    vib.frequency.value = 5.5;
+    const vibG = ctx.createGain();
+    vibG.gain.value = 12;
+    vib.connect(vibG).connect(o.frequency);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.03 * volume, t + 0.25);
+    g.gain.setValueAtTime(0.03 * volume, t + 1.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+    o.connect(g).connect(this.ambBus);
+    g.connect(this.reverb);
+    o.start(t);
+    vib.start(t);
+    o.stop(t + 2.7);
+    vib.stop(t + 2.7);
+  }
+
   croak(t) {
     const pulses = 2 + Math.floor(Math.random() * 3);
     const f = 85 + Math.random() * 40;
@@ -365,6 +460,8 @@ export class AudioEngine {
       this.noiseBurst({ t: this.t, dur: 0.6, freq: 380 + Math.random() * 200, sweepTo: 250, q: 0.9, peak: 0.022, attack: 0.25, bus: this.ambBus });
     }
     this.updateMusic();
+    // engine falls silent when nobody is driving
+    if (this.eng && this.ctx.currentTime - (this.engLast || 0) > 0.15) this.eng.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15);
   }
 
   // ---- music ----

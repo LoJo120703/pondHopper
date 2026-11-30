@@ -1,11 +1,9 @@
 import * as THREE from 'three';
-import { heightAt, WATER_LEVEL } from './terrain.js';
+export const WATER_LEVEL = 0;
 import { sharedUniforms } from './materials.js';
 
-const BOUNDS_MIN = -84;
-const BOUNDS_SIZE = 168;
-const RES = 256;
-export const MAX_RIPPLES = 16;
+const MAX_DEPTH = 16;
+export const MAX_RIPPLES = 24;
 
 // Mirrors the vertex shader so floating things (bobber, boat, pads) ride the swell.
 export function waveHeight(x, z, t) {
@@ -16,15 +14,15 @@ export function waveHeight(x, z, t) {
   );
 }
 
-function bakeDepthTexture() {
+function bakeDepthTexture(heightAt, minX, minZ, size, RES) {
   const data = new Uint8Array(RES * RES);
   for (let j = 0; j < RES; j++) {
     for (let i = 0; i < RES; i++) {
-      const x = BOUNDS_MIN + ((i + 0.5) / RES) * BOUNDS_SIZE;
-      const z = BOUNDS_MIN + ((j + 0.5) / RES) * BOUNDS_SIZE;
-      const depth = Math.min(10, Math.max(0, WATER_LEVEL - heightAt(x, z)));
+      const x = minX + ((i + 0.5) / RES) * size;
+      const z = minZ + ((j + 0.5) / RES) * size;
+      const depth = Math.min(MAX_DEPTH, Math.max(0, WATER_LEVEL - heightAt(x, z)));
       // sqrt encoding keeps precision in the shallows where the foam lives
-      data[j * RES + i] = Math.round(Math.sqrt(depth / 10) * 255);
+      data[j * RES + i] = Math.round(Math.sqrt(depth / MAX_DEPTH) * 255);
     }
   }
   const tex = new THREE.DataTexture(data, RES, RES, THREE.RedFormat, THREE.UnsignedByteType);
@@ -67,7 +65,7 @@ const fragmentShader = /* glsl */ `
   uniform vec4 uRipples[MAX_RIPPLES];
   uniform vec4 uShadowRects[4];
   uniform vec2 uShadowOffset;
-  uniform vec3 uHoles[3];
+  uniform vec3 uHoles[5];
   varying vec3 vWorld;
   #include <common>
   #include <fog_pars_fragment>
@@ -117,7 +115,7 @@ const fragmentShader = /* glsl */ `
     float t = uTime;
     vec2 uv = (p - uBoundsMin) / uBoundsSize;
     float enc = texture2D(uDepth, uv).r;
-    float depth = enc * enc * 10.0;
+    float depth = enc * enc * 16.0;
 
     float e = 0.12;
     float h0 = surf(p, t);
@@ -151,7 +149,7 @@ const fragmentShader = /* glsl */ `
     if (cMask > 0.01) col += vec3(0.75, 0.95, 0.9) * caustic(p * 0.8 + vec2(h0, hx) * 0.9, t * 0.7) * cMask * 0.17 * min(1.0, length(uSunColor) * 0.65);
 
     // deep holes (fishing hotspots) read as darker, richer water
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 5; i++) {
       float hd = length(p - uHoles[i].xy) / uHoles[i].z;
       col = mix(col, uDeep * 0.75, (1.0 - smoothstep(0.3, 1.2, hd)) * 0.6);
     }
@@ -195,15 +193,18 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-export function createWater(palette, sunDir) {
-  const geo = new THREE.PlaneGeometry(BOUNDS_SIZE, BOUNDS_SIZE, 220, 220);
+// bounds: { heightAt, minX, minZ, size, res, segments } — the square the water covers
+export function createWater(palette, sunDir, bounds) {
+  const { heightAt, minX, minZ, size, res = 256, segments = 220 } = bounds;
+  const geo = new THREE.PlaneGeometry(size, size, segments, segments);
   geo.rotateX(-Math.PI / 2);
+  geo.translate(minX + size / 2, 0, minZ + size / 2);
   const uniforms = THREE.UniformsUtils.merge([
     THREE.UniformsLib.fog,
     {
       uDepth: { value: null },
-      uBoundsMin: { value: new THREE.Vector2(BOUNDS_MIN, BOUNDS_MIN) },
-      uBoundsSize: { value: BOUNDS_SIZE },
+      uBoundsMin: { value: new THREE.Vector2(minX, minZ) },
+      uBoundsSize: { value: size },
       uShallow: { value: new THREE.Color(palette.waterShallow) },
       uMid: { value: new THREE.Color(palette.waterMid) },
       uDeep: { value: new THREE.Color(palette.waterDeep) },
@@ -214,11 +215,11 @@ export function createWater(palette, sunDir) {
       uRipples: { value: Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0)) },
       uShadowRects: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) },
       uShadowOffset: { value: new THREE.Vector2(0, 0) },
-      uHoles: { value: [0, 1, 2].map(() => new THREE.Vector3(0, 0, 0.001)) },
+      uHoles: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector3(0, 0, 0.001)) },
     },
   ]);
   uniforms.uTime = sharedUniforms.uTime;
-  uniforms.uDepth.value = bakeDepthTexture();
+  uniforms.uDepth.value = bakeDepthTexture(heightAt, minX, minZ, size, res);
 
   const mat = new THREE.ShaderMaterial({
     uniforms,
@@ -246,7 +247,7 @@ export function createWater(palette, sunDir) {
       uniforms.uShadowOffset.value.set(offset.x, offset.y);
     },
     setHoles(list) {
-      list.slice(0, 3).forEach((h, i) => uniforms.uHoles.value[i].set(h.x, h.z, h.r * 1.3));
+      list.slice(0, 5).forEach((h, i) => uniforms.uHoles.value[i].set(h.x, h.z, h.r * 1.3));
     },
     setPalette(p) {
       uniforms.uShallow.value.set(p.waterShallow);

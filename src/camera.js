@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { damp, dampAngle, clamp } from './util/noise.js';
-import { heightAt } from './world/terrain.js';
+import { AREA } from './world/area.js';
 
 // Third-person rig. yaw is the direction the camera looks: forward = (sin yaw, 0, cos yaw).
 export class CameraRig {
@@ -61,7 +61,7 @@ export class CameraRig {
       targetSide = -0.35;
       targetHeight = 1.35;
     } else if (this.mode === 'boat') {
-      targetDist = Math.max(this.userDist, 7.5);
+      targetDist = Math.max(this.userDist, 7.5) + (opts.extraDist || 0);
       targetHeight = 1.3;
       targetSide = 0.2;
     }
@@ -118,7 +118,7 @@ export class CameraRig {
       }
     }
 
-    const floor = Math.max(heightAt(px, pz), 0) + 0.45;
+    const floor = Math.max(AREA.heightAt(px, pz), 0) + 0.45;
     if (py < floor) py = floor;
     this.camera.position.set(px, py, pz);
     this.camera.lookAt(tx, ty - 0.1, tz);

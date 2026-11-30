@@ -18,7 +18,7 @@ export class HUD {
       <div id="hud" class="hidden">
         <div class="hud-tl">
           <div class="money pill">${coinSVG}<span class="money-val">0</span><span class="money-delta"></span></div>
-          <div class="area-chip"><span class="clock-icon"></span><span>Willow Pond</span><span class="clock-name"></span></div>
+          <div class="area-chip"><span class="clock-icon"></span><span class="area-name">Willow Pond</span><span class="zone-name"></span><span class="clock-name"></span></div>
         </div>
         <div class="hud-tr">
           <button class="hud-btn" data-act="log" title="Fish log (Tab)">${fishIconSmall()}<span>Fish Log</span><kbd>Tab</kbd></button>
@@ -34,6 +34,7 @@ export class HUD {
         <div class="bite hidden"><span>!</span></div>
         <div class="speech hidden"></div>
         <div class="toasts"></div>
+        <div class="speedo hidden"><span class="speedo-hp"></span><div class="speedo-track"><i></i></div><span class="speedo-val"></span></div>
         <div class="controls-hint"></div>
       </div>
     `);
@@ -97,6 +98,49 @@ export class HUD {
     this._wasNight = night;
   }
 
+  setArea(name, zone) {
+    const key = name + '|' + (zone || '');
+    if (key === this._areaKey) return;
+    const changedZone = this._areaKey && this._areaKey.split('|')[1] !== (zone || '') && zone;
+    this._areaKey = key;
+    this.$('.area-name').textContent = name;
+    const z = this.$('.zone-name');
+    z.textContent = zone ? '· ' + zone : '';
+    if (changedZone) {
+      z.classList.remove('flash');
+      void z.offsetWidth;
+      z.classList.add('flash');
+    }
+  }
+
+  // motor boat speedometer: { speed, hp, top } or null to hide
+  setSpeed(info) {
+    const box = this.$('.speedo');
+    if (!info) {
+      box.classList.add('hidden');
+      return;
+    }
+    box.classList.remove('hidden');
+    this.$('.speedo-hp').textContent = `${info.hp} HP`;
+    this.$('.speedo-track i').style.width = `${Math.min(100, (info.speed / info.top) * 100).toFixed(1)}%`;
+    this.$('.speedo-val').textContent = `${(info.speed * 2.237).toFixed(0)} mph`;
+  }
+
+  // full-screen card shown while travelling between areas
+  travelOverlay(name) {
+    const o = el(`<div class="travel"><div class="travel-card"><div class="travel-boat">${gearSVG('boat', '#6b8a6e', 90)}</div><div class="travel-sub">Heading to</div><h1>${name}</h1><div class="travel-bar"><i></i></div></div></div>`);
+    this.root.appendChild(o);
+    requestAnimationFrame(() => o.classList.add('in'));
+  }
+
+  // after arriving: start covered and fade the travel screen away
+  fadeIn() {
+    const o = el('<div class="travel in arrive"></div>');
+    this.root.appendChild(o);
+    setTimeout(() => o.classList.remove('in'), 60);
+    setTimeout(() => o.remove(), 1400);
+  }
+
   setMapAvailable(v) {
     this.$('[data-act="map"]').classList.toggle('hidden', !v);
   }
@@ -104,6 +148,7 @@ export class HUD {
   setHint(mode) {
     const hints = {
       foot: '<b>WASD</b> walk · <b>Q/E</b> look · <b>Hold click</b> cast · <b>F</b> interact · <b>Scroll</b> zoom',
+      motor: '<b>W</b> throttle · <b>S</b> reverse · <b>A/D</b> steer · <b>Q/E</b> look · <b>Stop</b> to cast · <b>F</b> near dock to step off',
       boat: '<b>W/S</b> row · <b>A/D</b> turn · <b>Q/E</b> look · <b>Stop</b> to cast · <b>F</b> near dock to step off',
       wait: '<b>Wait for the big dip</b>, then click · <b>Click</b> to reel in early',
       reel: '<b>Scroll ↓</b> on teal notes · <b>Scroll ↑</b> on orange notes',

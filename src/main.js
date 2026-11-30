@@ -7,8 +7,8 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import './style.css';
 import { createWorld } from './world/index.js';
 import { sharedUniforms } from './world/materials.js';
-import { SHORE_Z } from './world/terrain.js';
-import { SHOP_SPOT, DOCK, PLATFORM, onDeck } from './world/layout.js';
+import { AREA, setArea } from './world/area.js';
+import { PLAYABLE_AREAS } from './areas/index.js';
 import { Player } from './actors/player.js';
 import { Boat } from './actors/boat.js';
 import { Fishing } from './fishing/fishing.js';
@@ -19,8 +19,9 @@ import { Save } from './save.js';
 import { HUD } from './ui/hud.js';
 import { Panels } from './ui/panels.js';
 import { applyUiScale } from './ui/scale.js';
-import { GEAR_BY_ID } from './data/gear.js';
+import { GEAR, GEAR_BY_ID, bestEngineFor } from './data/gear.js';
 import { FISH_BY_ID } from './data/fish.js';
+import { AREA_BY_ID } from './data/areas.js';
 import { DAY_LENGTH, isNight } from './world/daycycle.js';
 
 // Soft vignette + gentle warm grade on top of the final image.
@@ -41,20 +42,18 @@ const GradeShader = {
     }`,
 };
 
+const AUTOSTART_KEY = 'pondfishing.autostart';
+
 // nearest point on the dock deck to (x, z), for stepping off the boat
 function nearestDeckPoint(x, z) {
-  const rects = [
-    { minX: -DOCK.width / 2 + 0.35, maxX: DOCK.width / 2 - 0.35, minZ: DOCK.zEnd, maxZ: SHORE_Z + 1 },
-    { minX: -PLATFORM.width / 2 + 0.4, maxX: PLATFORM.width / 2 - 0.4, minZ: PLATFORM.zMin + 0.4, maxZ: PLATFORM.zMax - 0.2 },
-  ];
   let best = null, bd = Infinity;
-  for (const r of rects) {
+  for (const r of AREA.deckRects) {
     const px = Math.min(r.maxX, Math.max(r.minX, x));
     const pz = Math.min(r.maxZ, Math.max(r.minZ, z));
     const d = Math.hypot(px - x, pz - z);
     if (d < bd) {
       bd = d;
-      best = new THREE.Vector3(px, 0.95, pz);
+      best = new THREE.Vector3(px, r.y, pz);
     }
   }
   return { point: best, dist: bd };
@@ -62,6 +61,13 @@ function nearestDeckPoint(x, z) {
 
 class Game {
   async init() {
+    this.save = new Save();
+    const s = this.save.data;
+    // boot into the saved area (falls back to the pond if something's off)
+    const areaId = PLAYABLE_AREAS[s.currentArea] && s.unlockedAreas.includes(s.currentArea) ? s.currentArea : 'pond';
+    s.currentArea = areaId;
+    setArea(PLAYABLE_AREAS[areaId]);
+
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
     renderer.setSize(innerWidth, innerHeight);
@@ -73,23 +79,21 @@ class Game {
     this.renderer = renderer;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.1, 1200);
+    this.camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.1, 1400);
 
     // signs are drawn to canvases, so wait (briefly) for the webfont
     try {
       await Promise.race([document.fonts.load('700 64px Fredoka'), new Promise((r) => setTimeout(r, 1500))]);
     } catch (e) { /* fall back to system font */ }
 
-    this.save = new Save();
     this.audio = new AudioEngine();
-    this.audio.settings = { ...this.audio.settings, ...this.save.data.settings };
+    this.audio.settings = { ...this.audio.settings, ...s.settings };
     this.input = new Input(renderer.domElement);
-    this.world = createWorld(this.scene);
+    this.world = createWorld(this.scene, this);
     this.player = new Player(this);
-    this.boat = new Boat(this);
+    this.boat = new Boat(this, AREA.boatKind);
     this.cam = new CameraRig(this.camera);
-    this.world.shack.group.updateMatrixWorld(true);
-    this.cam.obstacles.push(new THREE.Box3().setFromObject(this.world.shack.group).expandByScalar(0.2));
+    this.cam.obstacles.push(...(this.world.built.obstacles || []));
     this.fishing = new Fishing(this);
 
     const uiRoot = document.getElementById('ui');
@@ -113,15 +117,17 @@ class Game {
       if (this.mode !== 'play' || this.panels.open) return;
       this.fishing.onWheelTick(dir);
     };
+    // browsers only start audio after a gesture; any key or click will do
+    const wake = () => this.audio.resume();
+    addEventListener('pointerdown', wake);
+    addEventListener('keydown', wake);
 
     // restore progress
-    const s = this.save.data;
     this.ui.setMoney(s.money, false);
+    this.ui.setArea(AREA.name);
     this.applyGear();
-    if (s.boats.includes('boat_rowboat')) {
-      this.boat.setOwned(true);
-      this.ui.setMapAvailable(true);
-    }
+    this.refreshBoat();
+    this.ui.setMapAvailable(s.boats.length > 0);
 
     applyUiScale();
     addEventListener('resize', () => this.resize());
@@ -130,10 +136,17 @@ class Game {
     this.dayT = s.timeOfDay ?? 0.45;
     this.saveTimer = 0;
     this.clock = new THREE.Clock();
-    this.panels.show('title');
-    document.getElementById('loading').classList.add('done');
     window.__game = this;
     this.fishById = FISH_BY_ID; // handy for automated checks
+
+    let autostart = false;
+    try {
+      autostart = sessionStorage.getItem(AUTOSTART_KEY) === '1';
+      sessionStorage.removeItem(AUTOSTART_KEY);
+    } catch (e) { /* private mode */ }
+    if (autostart) this.start(true);
+    else this.panels.show('title');
+    document.getElementById('loading').classList.add('done');
     renderer.setAnimationLoop(() => this.frame());
   }
 
@@ -162,7 +175,10 @@ class Game {
   canFish() {
     if (this.mode !== 'play' || this.panels.open) return false;
     if (this.player.mode === 'transition') return false;
-    if (this.player.mode === 'boat') return this.boat.speedAbs < 0.5 && this.boat.rowing < 0.3;
+    if (this.player.mode === 'boat') {
+      if (this.boat.kind === 'motor') return this.boat.speedAbs < 0.7 && Math.abs(this.boat.throttle) < 0.15;
+      return this.boat.speedAbs < 0.5 && this.boat.rowing < 0.3;
+    }
     return true;
   }
 
@@ -170,6 +186,24 @@ class Game {
     const g = this.gear();
     this.player.rod.setColors(g.rod.color, g.reel.color);
     this.ui.setGear(g);
+  }
+
+  // which boat waits at this area's dock, and which engine it runs
+  boatItem() {
+    const owned = this.save.data.boats;
+    if (AREA.boatKind === 'row') return owned.includes('boat_rowboat') ? GEAR_BY_ID.boat_rowboat : null;
+    return GEAR.boat.filter((b) => b.kind === 'motor' && owned.includes(b.id)).sort((a, b) => b.maxHP - a.maxHP)[0] || null;
+  }
+
+  refreshBoat() {
+    const item = this.boatItem();
+    this.boat.setOwned(!!item);
+    if (item && item.kind === 'motor') {
+      const s = this.save.data;
+      const engine = bestEngineFor(item, s.owned, s.equipped.engine);
+      this.boat.engineHP = engine.hp;
+      this.boat.engineItem = engine;
+    }
   }
 
   applySettings() {
@@ -200,7 +234,19 @@ class Game {
     s.money -= item.price;
     if (slot === 'boat') {
       s.boats.push(item.id);
-      this.onBoatBought();
+      if (item.kind === 'motor' && !s.owned.includes('eng_5')) {
+        s.owned.push('eng_5');
+        s.equipped.engine ??= 'eng_5';
+      }
+      this.onBoatBought(item);
+    } else if (slot === 'engine') {
+      s.owned.push(item.id);
+      const motor = GEAR.boat.find((b) => b.kind === 'motor' && s.boats.includes(b.id) && b.maxHP >= item.hp);
+      if (motor) {
+        s.equipped.engine = item.id;
+        this.ui.toast(`${item.name} bolted on! Top speed ${this.motorTop(item.hp)} m/s`, 'good', 2600);
+      } else this.ui.toast(`${item.name} is in storage until you own a boat that fits it`, 'info', 3000);
+      this.refreshBoat();
     } else {
       s.owned.push(item.id);
       s.equipped[slot] = item.id;
@@ -212,20 +258,30 @@ class Game {
     this.audio.ui('buy');
   }
 
+  motorTop(hp) {
+    return (6 * Math.pow(Math.min(hp, 15) / 5, 0.45)).toFixed(1);
+  }
+
   equip(slot, item) {
     this.save.data.equipped[slot] = item.id;
     this.save.write();
-    this.applyGear();
+    if (slot === 'engine') this.refreshBoat();
+    else this.applyGear();
     this.audio.ui('tap');
   }
 
-  onBoatBought() {
-    this.boat.setOwned(true);
+  onBoatBought(item) {
+    this.refreshBoat();
     this.ui.setMapAvailable(true);
-    this.world.water.addRipple(this.boat.pos.x, this.boat.pos.z, 1.5);
-    this.world.particles.splash(this.boat.pos.x, this.boat.pos.z, 1);
-    setTimeout(() => this.ui.toast('Your rowboat is tied up at the end of the dock!', 'gold', 3500), 300);
-    setTimeout(() => this.ui.toast('The world map is open: press M', 'info', 3500), 1500);
+    if (item.kind === 'row') {
+      this.world.water.addRipple(this.boat.pos.x, this.boat.pos.z, 1.5);
+      this.world.particles.splash(this.boat.pos.x, this.boat.pos.z, 1);
+      setTimeout(() => this.ui.toast('Your rowboat is tied up at the end of the dock!', 'gold', 3500), 300);
+      setTimeout(() => this.ui.toast('The world map is open: press M', 'info', 3500), 1500);
+    } else {
+      setTimeout(() => this.ui.toast(`The ${item.name} will be waiting at the lake marina!`, 'gold', 3800), 300);
+      setTimeout(() => this.ui.toast('Open the map (M) to get a permit for Lake Mirren', 'info', 3800), 1700);
+    }
   }
 
   openMap() {
@@ -237,9 +293,47 @@ class Game {
     this.panels.show('map');
   }
 
+  // can this area be unlocked right now? returns { ok, reason }
+  unlockStatus(id) {
+    const a = AREA_BY_ID[id];
+    const s = this.save.data;
+    if (!a || a.fee == null) return { ok: false, reason: 'secret' };
+    if (!PLAYABLE_AREAS[id]) return { ok: false, reason: 'soon' };
+    if (a.boat && !s.boats.includes(a.boat)) return { ok: false, reason: 'boat' };
+    if (s.money < a.fee) return { ok: false, reason: 'money' };
+    return { ok: true };
+  }
+
+  unlockArea(id) {
+    const a = AREA_BY_ID[id];
+    const s = this.save.data;
+    if (!this.unlockStatus(id).ok) {
+      this.audio.ui('deny');
+      return;
+    }
+    s.money -= a.fee;
+    s.unlockedAreas.push(id);
+    this.save.write();
+    this.ui.setMoney(s.money);
+    this.audio.ui('buy');
+    this.audio.fanfare(3);
+    this.ui.toast(`${a.name} unlocked!`, 'gold', 3000);
+    this.panels.render();
+  }
+
   travel(id) {
-    if (id === this.save.data.currentArea) return;
+    const s = this.save.data;
+    if (id === s.currentArea || !s.unlockedAreas.includes(id) || !PLAYABLE_AREAS[id]) return;
+    s.currentArea = id;
+    s.timeOfDay = this.dayT;
+    this.save.write();
     this.panels.close();
+    this.ui.travelOverlay(AREA_BY_ID[id].name);
+    this.audio.ui('open');
+    try {
+      sessionStorage.setItem(AUTOSTART_KEY, '1');
+    } catch (e) { /* ignore */ }
+    setTimeout(() => location.reload(), 1400);
   }
 
   resetSave() {
@@ -249,8 +343,11 @@ class Game {
 
   onBoarded() {
     this.cam.mode = 'boat';
-    this.ui.setHint('boat');
-    this.ui.toast('W/S to row, A/D to turn. Stop rowing to cast!', 'info', 3000);
+    this.ui.setHint(this.boat.kind === 'motor' ? 'motor' : 'boat');
+    if (this.boat.kind === 'motor') {
+      this.audio.engineStart();
+      this.ui.toast(`W throttle · S reverse · A/D steer · ${this.boat.engineHP} HP`, 'info', 3000);
+    } else this.ui.toast('W/S to row, A/D to turn. Stop rowing to cast!', 'info', 3000);
   }
 
   onLeftBoat() {
@@ -262,7 +359,7 @@ class Game {
     this.input.mouse.leftPressed = false;
   }
 
-  start() {
+  start(arrived = false) {
     this.audio.init();
     this.audio.resume();
     this.audio.setMusic('idle');
@@ -272,32 +369,41 @@ class Game {
     this.panels.backdrop.classList.add('hidden');
     this.ui.show(true);
     this.cam.curFocus.copy(this.player.pos);
-    this.cam.startIntro(3.2, this.camera.position);
-    if (!this.save.data.seenTutorial) {
-      setTimeout(() => this.ui.toast("Welcome to Willow Pond! Gil's shop is just behind you.", 'info', 4000), 1800);
-      setTimeout(() => this.ui.toast('Hold left click to charge a cast, release to throw', 'info', 4500), 4200);
-      this.save.data.seenTutorial = true;
+    if (arrived) {
+      // just travelled: start right behind the player
+      this.cam.yaw = this.player.heading;
+      this.ui.fadeIn();
+    } else this.cam.startIntro(3.2, this.camera.position);
+    const s = this.save.data;
+    s.visited ??= [];
+    const first = !s.visited.includes(AREA.id);
+    if (first) {
+      s.visited.push(AREA.id);
+      if (AREA.id === 'pond') {
+        setTimeout(() => this.ui.toast("Welcome to Willow Pond! Gil's shop is just behind you.", 'info', 4000), 1800);
+        setTimeout(() => this.ui.toast('Hold left click to charge a cast, release to throw', 'info', 4500), 4200);
+      } else if (AREA.id === 'lake') {
+        setTimeout(() => this.ui.toast('Welcome to Lake Mirren! Bea\'s Marina sells engines and lake gear.', 'info', 4500), 1200);
+        setTimeout(() => this.ui.toast('Each part of the lake has its own fish. Watch the zone name up top!', 'info', 4500), 4000);
+      }
       this.save.write();
+    } else if (arrived) {
+      setTimeout(() => this.ui.toast(`Welcome back to ${AREA.name}`, 'info', 2500), 600);
     }
   }
 
-  // Gil calls out when you wander up to the shack.
-  updateGilSpeech() {
-    const gil = this.world.gil.root;
-    this._gilHead ??= new THREE.Vector3();
-    const head = gil.localToWorld(this._gilHead.set(0, 2.25, 0));
+  // The shopkeeper calls out when you wander up to the shack.
+  updateKeeperSpeech() {
+    const keeper = this.world.keeper.root;
+    this._keeperHead ??= new THREE.Vector3();
+    const head = keeper.localToWorld(this._keeperHead.set(0, 2.25, 0));
     const d = Math.hypot(this.player.pos.x - head.x, this.player.pos.z - head.z);
     const near = this.player.mode === 'foot' && d < 7 && !this.panels.open && this.fishing.state === 'idle';
-    if (near && !this._gilLine) {
-      const night = this.isNight();
-      const lines = night
-        ? ['Still up? The catfish sure are.', "Lantern's lit. Come on over!", "Night fishin' is the best fishin'."]
-        : this.save.data.stats.caught === 0
-          ? ['Howdy! New to the pond?', 'Hold to cast, then wait for the dunk!', "Come see what I've got!"]
-          : ['Back again? Nice!', 'Got some new tackle in!', 'Heard a big one splash out yonder.', 'Bring me something good!'];
-      this._gilLine = lines[Math.floor(Math.random() * lines.length)];
-    } else if (!near && d > 9) this._gilLine = null;
-    this.ui.speech(near ? this._gilLine : null, head, this.camera);
+    if (near && !this._keeperLine) {
+      const lines = AREA.shop.lines(this.isNight(), this.save.data.stats.caught);
+      this._keeperLine = lines[Math.floor(Math.random() * lines.length)];
+    } else if (!near && d > 9) this._keeperLine = null;
+    this.ui.speech(near ? this._keeperLine : null, head, this.camera);
   }
 
   // ---------- per-frame ----------
@@ -320,19 +426,21 @@ class Game {
     let prompt = null, action = null;
     if (fishing.state === 'idle') {
       if (player.mode === 'foot') {
-        if (Math.hypot(player.pos.x - SHOP_SPOT.x, player.pos.z - SHOP_SPOT.z) < 2.3) {
-          prompt = "Talk to Gil: Bait & Tackle";
+        const spot = AREA.shop.spot;
+        if (Math.hypot(player.pos.x - spot.x, player.pos.z - spot.z) < 2.3) {
+          prompt = AREA.shop.prompt;
           action = () => panels.show('shop');
-        } else if (boat.owned && onDeck(player.pos.x, player.pos.z) && Math.hypot(player.pos.x - boat.pos.x, player.pos.z - boat.pos.z) < 3) {
-          prompt = 'Hop in the rowboat';
+        } else if (boat.owned && AREA.onDeck(player.pos.x, player.pos.z) && Math.hypot(player.pos.x - boat.pos.x, player.pos.z - boat.pos.z) < 3.2) {
+          prompt = boat.kind === 'motor' ? 'Hop in the jon boat' : 'Hop in the rowboat';
           action = () => player.boardBoat(boat);
         }
       } else if (player.mode === 'boat' && boat.speedAbs < 1.2) {
         const near = nearestDeckPoint(boat.pos.x, boat.pos.z);
-        if (near.dist < 2.4) {
+        if (near.dist < 2.6) {
           prompt = 'Step onto the dock';
           action = () => {
             boat.speed = 0;
+            boat.throttle = 0;
             player.leaveBoat(near.point);
           };
         }
@@ -374,9 +482,7 @@ class Game {
     }
 
     if (this.mode === 'title') {
-      const a = t * 0.04;
-      this.camera.position.set(Math.sin(a) * 22 - 6, 9 + Math.sin(t * 0.1), SHORE_Z - 32 + Math.cos(a) * 6);
-      this.camera.lookAt(2, 1.5, SHORE_Z);
+      AREA.titleCamera(t, this.camera);
       player.update(dt, t, input, cam.yaw, false);
       boat.update(dt, t, null);
       world.update(dt, t, this.camera, player.pos);
@@ -389,14 +495,14 @@ class Game {
     this.handleInteractions();
     const free = !this.panels.open && fishing.state === 'idle';
     const inBoat = player.mode === 'boat';
-    const drive = inBoat && free ? { throttle: input.axis('KeyS', 'KeyW'), turn: input.axis('KeyA', 'KeyD') } : null;
+    const drive = inBoat && free ? { throttle: input.axis('KeyS', 'KeyW'), turn: input.axis('KeyA', 'KeyD') } : inBoat ? { throttle: 0, turn: 0 } : null;
     boat.update(dt, t, drive);
     player.update(dt, t, input, cam.yaw, free && player.mode === 'foot');
     // in the boat the angler faces the bow unless fishing re-aims this frame
     if (inBoat) player.aimHeading = null;
     fishing.update(dt, t);
 
-    const hintMode = fishing.state === 'reeling' ? 'reel' : ['waiting', 'nibble', 'bite'].includes(fishing.state) ? 'wait' : inBoat ? 'boat' : 'foot';
+    const hintMode = fishing.state === 'reeling' ? 'reel' : ['waiting', 'nibble', 'bite'].includes(fishing.state) ? 'wait' : inBoat ? (boat.kind === 'motor' ? 'motor' : 'boat') : 'foot';
     if (hintMode !== this._hint) {
       this._hint = hintMode;
       this.ui.setHint(hintMode);
@@ -408,13 +514,22 @@ class Game {
     const opts = {};
     if (inBoat && boat.speedAbs > 0.2 && !input.mouse.right && !camInput?.keyYaw) {
       opts.followYaw = boat.heading;
-      opts.followStrength = Math.min(1.6, boat.speedAbs * 0.8);
+      opts.followStrength = Math.min(boat.kind === 'motor' ? 2.6 : 1.6, boat.speedAbs * 0.8);
     }
+    if (inBoat && boat.kind === 'motor') {
+      // pull back and widen a little at speed
+      opts.extraDist = Math.min(4, boat.speedAbs * 0.35);
+      cam.fovTarget = 52 + Math.min(6, boat.speedAbs * 0.5);
+    } else if (fishing.state !== 'charging') cam.fovTarget = 52;
     if (cam.mode === 'show') opts.showYaw = player.heading + Math.PI;
     cam.update(dt, player.pos, camInput, opts);
 
     world.update(dt, t, this.camera, player.pos);
-    this.updateGilSpeech();
+    this.updateKeeperSpeech();
+    // zone + speed readouts
+    const zone = AREA.zoneAt(inBoat ? boat.pos.x : fishing.state !== 'idle' ? fishing.bobPos.x : player.pos.x, inBoat ? boat.pos.z : fishing.state !== 'idle' ? fishing.bobPos.z : player.pos.z);
+    this.ui.setArea(AREA.name, zone?.name);
+    this.ui.setSpeed(inBoat && boat.kind === 'motor' ? { speed: boat.speedAbs, hp: boat.engineHP, top: boat.topSpeed } : null);
     this.ui.update(dt);
     this.audio.updateAmbience(dt);
     if (render) this.composer.render();

@@ -9,8 +9,8 @@ export const AREAS = [
     fish: 8,
   },
   {
-    id: 'lake', name: 'Lake Mirren', x: 430, y: 300, fee: 1500, boat: 'boat_jon',
-    desc: 'Wide open water ringed with pines. Pike, walleye and something huge in the weeds.',
+    id: 'lake', name: 'Lake Mirren', x: 430, y: 300, fee: 1500, boat: 'boat_jon', playable: true,
+    desc: "Big open water ringed with pines. Camp on the island, gas up at Bea's Marina, and chase pike, walleye and lake trout across five zones.",
     fish: 10,
   },
   {

@@ -97,6 +97,13 @@ export function createCharacter(look = {}) {
     // a little lure pinned to the hat band
     const pin = mesh(new THREE.SphereGeometry(0.025, 6, 4), toon('#ff8a3d'), 0.14, 0.12, 0.13);
     head.add(pin);
+  } else if (L.hat === 'captain') {
+    head.add(mesh(new THREE.CylinderGeometry(0.24, 0.19, 0.12, 16), mats.hat, 0, 0.17, -0.01));
+    head.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 16), mats.band, 0, 0.115, -0.01));
+    const visor = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 12, 1, false, -Math.PI / 2, Math.PI), mats.band, 0, 0.09, 0.1);
+    visor.rotation.x = 0.15;
+    head.add(visor);
+    head.add(mesh(new THREE.SphereGeometry(0.03, 6, 4), toon('#f2b134'), 0, 0.15, 0.2));
   } else if (L.hat === 'cap') {
     head.add(mesh(new THREE.SphereGeometry(0.21, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), mats.hat, 0, 0.04, 0));
     const brim = mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.02, 12, 1, false, -Math.PI / 2, Math.PI), mats.band, 0, 0.05, 0.12);

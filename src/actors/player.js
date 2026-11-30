@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createCharacter } from './character.js';
 import { createRod } from '../fishing/rod.js';
-import { walkable, groundY, onDeck, SPAWN } from '../world/layout.js';
+import { AREA } from '../world/area.js';
 import { damp, dampAngle, clamp } from '../util/noise.js';
 
 const WALK = 3.0;
@@ -20,8 +20,8 @@ export class Player {
     this.rod.root.position.set(0, -0.02, 0.02);
     this.char.arms.right.hand.add(this.rod.root);
 
-    this.pos = new THREE.Vector3(SPAWN.x, groundY(SPAWN.x, SPAWN.z), SPAWN.z);
-    this.heading = SPAWN.heading;
+    this.pos = new THREE.Vector3(AREA.spawn.x, AREA.groundY(AREA.spawn.x, AREA.spawn.z), AREA.spawn.z);
+    this.heading = AREA.spawn.heading;
     this.aimHeading = null;
     this.speed = 0;
     this.walkPhase = 0;
@@ -117,15 +117,15 @@ export class Player {
       const nx = this.pos.x + this.moveDir.x * step;
       const nz = this.pos.z + this.moveDir.z * step;
       // slide along walls by trying each axis on its own
-      if (walkable(nx, nz)) {
+      if (AREA.walkable(nx, nz)) {
         this.pos.x = nx;
         this.pos.z = nz;
-      } else if (walkable(nx, this.pos.z)) this.pos.x = nx;
-      else if (walkable(this.pos.x, nz)) this.pos.z = nz;
+      } else if (AREA.walkable(nx, this.pos.z)) this.pos.x = nx;
+      else if (AREA.walkable(this.pos.x, nz)) this.pos.z = nz;
     } else if (!(mx || mz) && this.aimHeading !== null && this.fishingState !== 'show') {
       this.heading = dampAngle(this.heading, this.aimHeading, 8, dt);
     }
-    this.pos.y = damp(this.pos.y, groundY(this.pos.x, this.pos.z), 14, dt);
+    this.pos.y = damp(this.pos.y, AREA.groundY(this.pos.x, this.pos.z), 14, dt);
 
     // walk cycle
     const moving = this.speed > 0.3;
@@ -140,7 +140,7 @@ export class Player {
       const stepIdx = Math.floor(this.walkPhase / Math.PI);
       if (stepIdx !== this.lastStep) {
         this.lastStep = stepIdx;
-        this.game.audio.footstep(onDeck(this.pos.x, this.pos.z) ? 'wood' : 'grass');
+        this.game.audio.footstep(AREA.onDeck(this.pos.x, this.pos.z) ? 'wood' : 'grass');
       }
     } else {
       p.lLegX = p.rLegX = 0;
@@ -175,7 +175,7 @@ export class Player {
       p.lShoulderX = -0.2;
       p.lShoulderZ = 0.15;
       p.lElbowX = -0.6;
-      p.spineX = 0;
+      p.spineX = boat.kind === 'motor' ? -0.06 - Math.min(0.12, boat.speedAbs * 0.01) : 0;
     }
   }
 

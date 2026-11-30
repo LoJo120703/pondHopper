@@ -5,10 +5,8 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { toon } from '../world/materials.js';
 import { uiScale } from '../ui/scale.js';
 import { waveHeight } from '../world/water.js';
-import { waterDepthAt, shoreDistance } from '../world/terrain.js';
-import { DOCK_SOLIDS } from '../world/layout.js';
-import { hotspotAt } from '../world/ambient.js';
-import { pickFish, fishValue, RARITIES } from '../data/fish.js';
+import { AREA } from '../world/area.js';
+import { fishValue, RARITIES } from '../data/fish.js';
 import { createFishMesh, animateFish, createFishShadow } from './fishModel.js';
 import { RhythmGame } from './rhythm.js';
 import { damp, clamp } from '../util/noise.js';
@@ -165,8 +163,8 @@ export class Fishing {
   }
 
   landingValid(p) {
-    if (waterDepthAt(p.x, p.z) < 0.35) return false;
-    return !DOCK_SOLIDS.some((r) => p.x > r.minX - 0.3 && p.x < r.maxX + 0.3 && p.z > r.minZ - 0.3 && p.z < r.maxZ + 0.3);
+    if (AREA.waterDepthAt(p.x, p.z) < 0.35) return false;
+    return !AREA.dockSolids.some((r) => p.x > r.minX - 0.3 && p.x < r.maxX + 0.3 && p.z > r.minZ - 0.3 && p.z < r.maxZ + 0.3);
   }
 
   // faint dotted guide on the water: cast direction out to the rod's max range
@@ -179,7 +177,7 @@ export class Fishing {
     for (let i = 0; i < n; i++) {
       const d = MIN_CAST + ((range - MIN_CAST) * i) / (n - 1);
       const x = o.x + this.aim.dir.x * d, z = o.z + this.aim.dir.z * d;
-      if (waterDepthAt(x, z) < 0.2) continue;
+      if (AREA.waterDepthAt(x, z) < 0.2) continue;
       const s = i === n - 1 ? 2.2 : 1 + 0.25 * Math.sin(t * 4 - i * 0.6);
       m.makeScale(s, 0.3, s).setPosition(x, waveHeight(x, z, t) + 0.03, z);
       this.dots.setMatrixAt(shown++, m);
@@ -393,10 +391,7 @@ export class Fishing {
   newFish(spooked = false) {
     const gear = this.game.gear();
     const p = this.castTo;
-    const out = Math.max(0, shoreDistance(p.x, p.z));
-    const hot = hotspotAt(p.x, p.z);
-    this.hooked = pickFish(out, gear.lure, hot, this.game.isNight());
-    this.hooked.hotspot = hot;
+    this.hooked = AREA.pickFish({ x: p.x, z: p.z, lure: gear.lure, night: this.game.isNight(), dayT: this.game.dayT });
     const rarityWait = { common: 0, uncommon: 0.8, rare: 1.6, epic: 2.4, legendary: 3.2 }[this.hooked.species.rarity];
     this.waitTimer = (2.6 + Math.random() * 4.5 + rarityWait) * gear.lure.waitMult * (this.perfectCast ? 0.6 : 1) + (spooked ? 1.5 : 0);
     this.perfectCast = false;
@@ -489,7 +484,7 @@ export class Fishing {
     const g = this.game;
     const gear = g.gear();
     this.homePos.copy(g.player.pos).addScaledVector(this.aim.dir, 1.6).setY(0);
-    if (waterDepthAt(this.homePos.x, this.homePos.z) < 0.3) this.homePos.copy(this.homePos).addScaledVector(this.aim.dir, 1.5);
+    if (AREA.waterDepthAt(this.homePos.x, this.homePos.z) < 0.3) this.homePos.copy(this.homePos).addScaledVector(this.aim.dir, 1.5);
     this.reelFrom = this.fishPos.clone();
     this.side = Math.random() < 0.5 ? -1 : 1;
     this.rhythm.start({
@@ -529,7 +524,7 @@ export class Fishing {
     _v.addScaledVector(perp, sway);
     if (running) _v.addScaledVector(away, 2.5 * (1 - k));
     // keep the fish in water
-    if (waterDepthAt(_v.x, _v.z) < 0.3) _v.copy(this.fishPos);
+    if (AREA.waterDepthAt(_v.x, _v.z) < 0.3) _v.copy(this.fishPos);
     this.fishPos.x = damp(this.fishPos.x, _v.x, running ? 2.5 : 1.6, dt);
     this.fishPos.z = damp(this.fishPos.z, _v.z, running ? 2.5 : 1.6, dt);
     this.bobPos.set(this.fishPos.x, 0, this.fishPos.z);

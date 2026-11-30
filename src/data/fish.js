@@ -63,7 +63,63 @@ export const POND_FISH = [
   },
 ];
 
-export const FISH_BY_ID = Object.fromEntries(POND_FISH.map((f) => [f.id, f]));
+// Lake Mirren. Bigger, tougher fish (fightMods) and new note types:
+// holds = chance per bar of a long keep-scrolling note, doubles = quick pairs.
+const LAKE_FIGHT = { bpmAdd: 10, staminaMul: 1.25, missMul: 1.45 };
+export const LAKE_FISH = [
+  {
+    id: 'rockbass', name: 'Rock Bass', rarity: 'common', value: 14, lbs: [0.3, 1.4], size: 0.42, shape: 'panfish',
+    colors: { back: '#5a4a2e', side: '#9a7a4a', belly: '#e8d6a8', fin: '#6b5636', accent: '#3a2a18' }, pattern: 'spots', ear: '#c0392b',
+    blurb: 'Red-eyed and grumpy. Guards every rock in the shallows.', fight: { ...LAKE_FIGHT, doubles: 0.15 },
+  },
+  {
+    id: 'cisco', name: 'Cisco', rarity: 'common', value: 16, lbs: [0.5, 2], size: 0.5, shape: 'trout',
+    colors: { back: '#4a6a7a', side: '#c9d6dc', belly: '#f4f6f6', fin: '#8aa0aa', accent: '#3a4a52' }, pattern: 'none',
+    blurb: "Silver schooling fish. The lake trout's favourite snack.", fight: { ...LAKE_FIGHT },
+  },
+  {
+    id: 'pickerel', name: 'Chain Pickerel', rarity: 'common', value: 18, lbs: [0.8, 3], size: 0.62, shape: 'pike',
+    colors: { back: '#4f6a3a', side: '#a8b86a', belly: '#eef0d6', fin: '#7a8a4a', accent: '#2f3f22' }, pattern: 'chain',
+    blurb: 'Skinny cousin of the pike, wrapped in a chain-link pattern.', fight: { ...LAKE_FIGHT, holds: 0.15 },
+  },
+  {
+    id: 'pike', name: 'Northern Pike', rarity: 'uncommon', value: 48, lbs: [3, 16], size: 0.95, shape: 'pike',
+    colors: { back: '#3d5a33', side: '#7d9a55', belly: '#eef0cf', fin: '#8a6a3a', accent: '#e8e6b0' }, pattern: 'pike-spots',
+    blurb: 'All teeth and ambush. Lurks at the edge of the weeds.', fight: { ...LAKE_FIGHT, holds: 0.35 },
+  },
+  {
+    id: 'smallmouth', name: 'Smallmouth Bass', rarity: 'uncommon', value: 42, lbs: [1, 6], size: 0.62, shape: 'bass',
+    colors: { back: '#6b5a2e', side: '#a8884a', belly: '#efe6c4', fin: '#7a6a3a', accent: '#4a3a1a' }, pattern: 'bars',
+    blurb: 'Bronze bruiser. Fights twice its weight and loves to jump.', fight: { ...LAKE_FIGHT, doubles: 0.35, runAdd: 0.1 },
+  },
+  {
+    id: 'walleye', name: 'Walleye', rarity: 'rare', value: 72, lbs: [2, 10], size: 0.75, shape: 'perch',
+    colors: { back: '#6b6a2e', side: '#c9b45a', belly: '#f2ecd6', fin: '#8a7a3a', accent: '#4a4a1a' }, pattern: 'bars-faint', nightly: true,
+    blurb: 'Glassy eyes made for the dark. Bites best at dusk and night.', fight: { ...LAKE_FIGHT, doubles: 0.45 },
+  },
+  {
+    id: 'laketrout', name: 'Lake Trout', rarity: 'rare', value: 85, lbs: [4, 22], size: 0.9, shape: 'trout',
+    colors: { back: '#4a5a5f', side: '#8a9a9a', belly: '#f0f0ea', fin: '#c9774a', accent: '#e8ecea' }, pattern: 'pale-spots',
+    blurb: 'Cold-water cruiser from the deep. Long runs, deep dives.', fight: { ...LAKE_FIGHT, runAdd: 0.15, holds: 0.15 },
+  },
+  {
+    id: 'tigermuskie', name: 'Tiger Muskie', rarity: 'epic', value: 230, lbs: [10, 30], size: 1.2, shape: 'pike',
+    colors: { back: '#4a5a3a', side: '#a9b08a', belly: '#f0eedc', fin: '#a0603a', accent: '#2f3a22' }, pattern: 'tiger',
+    blurb: 'Half pike, half muskie, all attitude.', fight: { ...LAKE_FIGHT, holds: 0.45, doubles: 0.2, missMul: 1.75 },
+  },
+  {
+    id: 'sturgeon', name: 'Lake Sturgeon', rarity: 'epic', value: 260, lbs: [20, 70], size: 1.4, shape: 'sturgeon',
+    colors: { back: '#5a5248', side: '#8a8274', belly: '#d8d2c2', fin: '#5a5248', accent: '#c9c2b0' }, pattern: 'scutes',
+    blurb: 'A living fossil. Slow, heavy and impossibly strong.', fight: { ...LAKE_FIGHT, holds: 0.6, staminaMul: 1.45, missMul: 1.85 },
+  },
+  {
+    id: 'oldmirra', name: 'Old Mirra', rarity: 'legendary', value: 1200, lbs: [45, 72], size: 1.6, shape: 'pike',
+    colors: { back: '#24382a', side: '#5f7a4a', belly: '#dcd8b0', fin: '#7a4a2a', accent: '#1a2416' }, pattern: 'tiger',
+    blurb: 'Lake legend. Bea swears it once dragged the ferry off course.', fight: { ...LAKE_FIGHT, holds: 0.45, doubles: 0.3, missMul: 1.75 },
+  },
+];
+
+export const FISH_BY_ID = Object.fromEntries([...POND_FISH, ...LAKE_FISH].map((f) => [f.id, f]));
 
 // out = metres from shore at the bobber. hotspot adds a rare-leaning boost.
 export function pickFish(out, lure, hotspot, night = false, rng = Math.random) {

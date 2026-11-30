@@ -1,30 +1,11 @@
 import * as THREE from 'three';
 import { toon } from './materials.js';
 import { waveHeight } from './water.js';
-import { shoreDistance, waterDepthAt, SHORE_Z } from './terrain.js';
 import { createFishMesh, animateFish, createFishShadow } from '../fishing/fishModel.js';
-import { POND_FISH } from '../data/fish.js';
+import { AREA } from './area.js';
 
-// Deep holes with bubbling water. Casting near one boosts rare bites.
-export const HOTSPOTS = [
-  { x: -14, z: -6, r: 5 },
-  { x: 18, z: 12, r: 5 },
-  { x: 4, z: -30, r: 5 },
-];
-
-export function hotspotAt(x, z) {
-  return HOTSPOTS.some((h) => Math.hypot(x - h.x, z - h.z) < h.r);
-}
-
-function randomWaterPoint(minOut, maxOut, near) {
-  for (let i = 0; i < 40; i++) {
-    const x = near ? near.x + (Math.random() - 0.5) * 50 : (Math.random() - 0.5) * 120;
-    const z = near ? near.z - Math.random() * 40 : (Math.random() - 0.5) * 120;
-    const d = shoreDistance(x, z);
-    if (d > minOut && d < maxOut) return { x, z };
-  }
-  return { x: 0, z: 20 };
-}
+// shadows / jumps come from the current area's open water
+const randomWaterPoint = (minOut, maxOut, near) => AREA.waterPoint(minOut, maxOut, near);
 
 function createBird() {
   const g = new THREE.Group();
@@ -133,8 +114,9 @@ export function createAmbient(scene, water, particles) {
     b.userData.h = 22 + Math.random() * 14;
     b.userData.a = Math.random() * Math.PI * 2;
     b.userData.s = 0.09 + Math.random() * 0.05;
-    b.userData.cx = (Math.random() - 0.5) * 30;
-    b.userData.cz = -10 + (Math.random() - 0.5) * 30;
+    const bc = AREA.birdCenter;
+    b.userData.cx = bc.x + (Math.random() - 0.5) * bc.r;
+    b.userData.cz = bc.z + (Math.random() - 0.5) * bc.r;
     b.scale.setScalar(1.2);
     group.add(b);
     birds.push(b);
@@ -144,7 +126,7 @@ export function createAmbient(scene, water, particles) {
   const flies = [];
   for (let i = 0; i < 4; i++) {
     const f = createDragonfly();
-    f.userData.home = new THREE.Vector3(i < 2 ? -4.5 : 7, 0.9, SHORE_Z - 0.5 + Math.random());
+    f.userData.home = AREA.dragonflyHomes[i % AREA.dragonflyHomes.length].clone();
     f.userData.target = f.userData.home.clone();
     f.userData.wait = Math.random() * 2;
     f.position.copy(f.userData.home);
@@ -164,7 +146,7 @@ export function createAmbient(scene, water, particles) {
   }
 
   // occasional jumping fish
-  const jumpers = POND_FISH.slice(0, 5).map((sp) => {
+  const jumpers = AREA.fish.filter((f) => f.rarity === 'common' || f.rarity === 'uncommon').slice(0, 5).map((sp) => {
     const m = createFishMesh(sp);
     m.visible = false;
     group.add(m);
@@ -187,15 +169,15 @@ export function createAmbient(scene, water, particles) {
   const bubbles = Array.from({ length: BUBBLES }, () => ({ life: 0, age: 1, x: 0, z: 0, s: 0 }));
   const _bm = new THREE.Matrix4();
   let bubbleTimer = 0;
-  let chimney = null;
+  let chimneys = [];
 
   return {
     group,
     setMoteColor(c, night) {
       motes.setColor(c, night);
     },
-    setChimney(v) {
-      chimney = v;
+    setChimneys(list) {
+      chimneys = list;
     },
     // keepAway: point to steer shadows away from (e.g. the bobber when not biting)
     update(dt, t, focus) {
@@ -241,7 +223,7 @@ export function createAmbient(scene, water, particles) {
         s.rotation.y = u.heading + Math.sin(t * 6 + u.speed * 20) * 0.12;
         // only show when close enough to read, fade by depth
         const camD = focus ? Math.hypot(s.position.x - focus.x, s.position.z - focus.z) : 0;
-        const vis = camD < 35 && waterDepthAt(s.position.x, s.position.z) > 0.4 ? 0.28 : 0;
+        const vis = camD < 35 && AREA.waterDepthAt(s.position.x, s.position.z) > 0.4 ? 0.28 : 0;
         u.opacity += (vis - u.opacity) * Math.min(1, dt * 2);
         s.material.opacity = u.opacity;
       });
@@ -273,18 +255,19 @@ export function createAmbient(scene, water, particles) {
         }
       }
 
-      if (chimney) {
+      if (chimneys.length) {
         smokeTimer -= dt;
         if (smokeTimer <= 0) {
-          smokeTimer = 0.55 + Math.random() * 0.4;
-          particles.puff(chimney.x, chimney.y, chimney.z);
+          smokeTimer = (0.55 + Math.random() * 0.4) / chimneys.length;
+          const c = chimneys[Math.floor(Math.random() * chimneys.length)];
+          particles.puff(c.x, c.y, c.z);
         }
       }
 
       bubbleTimer -= dt;
       if (bubbleTimer <= 0) {
         bubbleTimer = 0.12;
-        const h = HOTSPOTS[Math.floor(Math.random() * HOTSPOTS.length)];
+        const h = AREA.hotspots[Math.floor(Math.random() * AREA.hotspots.length)];
         const b = bubbles.find((q) => q.age >= q.life);
         if (b) {
           const ang = Math.random() * Math.PI * 2, r = Math.random() * h.r * 0.55;

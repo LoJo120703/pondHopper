@@ -41,7 +41,17 @@ export class RhythmGame {
       f.stamina += 4;
     }
     if (species.id === 'bass') f.runChance += 0.1;
+    // per-species personality (lake fish): tempo, stamina, note types
+    const m = species.fight || {};
+    f.bpm += m.bpmAdd || 0;
+    f.stamina = Math.round(f.stamina * (m.staminaMul || 1));
+    f.tensionMiss *= m.missMul || 1;
+    f.runChance += m.runAdd || 0;
+    f.holds = m.holds || 0;
+    f.doubles = m.doubles || 0;
     this.fight = f;
+    this.hold = null;
+    this.seenHold = false;
     this.species = species;
     this.rarity = rarity;
     this.color = RARITIES[rarity].color;
@@ -107,6 +117,15 @@ export class RhythmGame {
     this.phaseBars++;
     this.barPhase[i] = this.phase;
 
+    const start = this.barStart(i);
+    // hold bar: one long keep-scrolling note, then a beat to breathe
+    if (this.phase === 'pull' && i > 1 && Math.random() < f.holds) {
+      const beats = Math.random() < 0.3 ? 3 : 2;
+      this.notes.push({ t: start, dir: 1, kind: 'hold', dur: beats * this.spb, judged: null, jt: 0 });
+      if (beats === 2) this.notes.push({ t: start + 3 * this.spb, dir: 1, judged: null, jt: 0 });
+      return;
+    }
+
     const tier = Math.min(f.density, Math.floor(Math.random() * (f.density + 1.6)));
     const pool = PATTERNS[tier];
     let pattern = [...pool[Math.floor(Math.random() * pool.length)]];
@@ -118,19 +137,82 @@ export class RhythmGame {
       if (shifted < 4 && !pattern.includes(shifted)) pattern[k] = shifted;
       pattern.sort((a, b) => a - b);
     }
-    const start = this.barStart(i);
+    // double-tap: turn one note into a quick linked pair a sixteenth apart
+    let pairAt = -1;
+    if (this.phase === 'pull' && Math.random() < f.doubles) {
+      const options = pattern.filter((b) => b + 0.25 < 4 && !pattern.some((o) => o > b && o < b + 0.5));
+      if (options.length) pairAt = options[Math.floor(Math.random() * options.length)];
+    }
     pattern.forEach((b, k) => {
       let dir = this.phase === 'run' ? -1 : 1;
       if (this.phase === 'run' && f.density >= 2 && k === pattern.length - 1 && Math.random() < 0.35) dir = 1;
       if (this.phase === 'pull' && f.density >= 3 && Math.random() < 0.08) dir = -1;
+      if (b === pairAt) {
+        const head = { t: start + b * this.spb, dir: 1, judged: null, jt: 0 };
+        const tail = { t: start + (b + 0.25) * this.spb, dir: 1, judged: null, jt: 0, pairOf: head };
+        head.pair = tail;
+        this.notes.push(head, tail);
+        return;
+      }
       this.notes.push({ t: start + b * this.spb, dir, judged: null, jt: 0 });
     });
+  }
+
+  // keep-scrolling notes: ticks keep the hold alive, a gap or wrong way breaks it
+  get holdGap() {
+    return 0.3 * Math.sqrt(this.window);
+  }
+
+  holdTick(dir, t) {
+    const h = this.hold;
+    if (dir < 0) {
+      this.breakHold('WRONG WAY');
+      return;
+    }
+    h.lastTick = t;
+    // reeling hard during a hold pulls the fish in, up to a cap per hold
+    if (h.gained < h.cap) {
+      h.gained += 0.11;
+      this.progress += 0.11;
+    }
+    this.audio.reelClick(1);
+    if (this.onHoldTick) this.onHoldTick();
+  }
+
+  breakHold(label = 'SLIPPED') {
+    const h = this.hold;
+    h.note.broken = true;
+    this.hold = null;
+    this.tension += (this.fight.tensionMiss * 0.8) / this.strength;
+    this.combo = 0;
+    this.stats.miss++;
+    this.audio.miss();
+    this.pop(label, '#e2574c', 1);
+    if (this.onMiss) this.onMiss(h.note);
+  }
+
+  finishHold() {
+    const h = this.hold;
+    h.note.done = true;
+    this.hold = null;
+    this.progress += 0.6;
+    this.tension = Math.max(0, this.tension - 0.08);
+    this.combo++;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+    this.ringPulse = 1;
+    this.audio.hitNote(this.combo, 'perfect', 1);
+    this.pop('HELD!', '#25b3a1', 1.3);
+    this.fx.push({ kind: 'burst', t: this.audio.now(), color: TEAL });
   }
 
   input(dir) {
     if (!this.active) return;
     const t = this.audio.now() - this.offset;
     if (t < this.barStart(1) - this.goodWin) return; // count-in
+    if (this.hold) {
+      this.holdTick(dir, t);
+      return;
+    }
     let best = null, bestErr = Infinity;
     for (const n of this.notes) {
       if (n.judged) continue;
@@ -174,6 +256,11 @@ export class RhythmGame {
       this.pop(j === 'perfect' ? 'PERFECT' : 'GOOD', j === 'perfect' ? '#ffb627' : '#5cc46b', j === 'perfect' ? 1.15 : 0.95);
     }
     this.fx.push({ kind: 'burst', t: n.jt, color: n.dir > 0 ? TEAL : ORANGE });
+    if (n.kind === 'hold') {
+      const t = this.audio.now() - this.offset;
+      this.hold = { note: n, end: n.t + n.dur, lastTick: Math.max(t, n.t), gained: 0, cap: (n.dur / this.spb) * 0.45 };
+      this.seenHold = true;
+    }
     if (this.onHit) this.onHit(n, j);
   }
 
@@ -204,6 +291,11 @@ export class RhythmGame {
     for (const n of this.notes) {
       if (!n.judged && now - this.offset - n.t > this.goodWin) this.miss(n);
     }
+    if (this.hold) {
+      const t = now - this.offset;
+      if (t >= this.hold.end) this.finishHold();
+      else if (t - this.hold.lastTick > this.holdGap) this.breakHold();
+    }
     // count-in clicks
     const beat = Math.floor((now - this.startTime) / this.spb);
     if (beat >= 0 && beat < 4 && beat !== this.lastCountBeat) this.lastCountBeat = beat;
@@ -212,7 +304,7 @@ export class RhythmGame {
     else this.tension -= 0.02 * dt;
     this.tension = Math.max(0, this.tension);
     this.ringPulse = Math.max(0, this.ringPulse - dt * 5);
-    this.notes = this.notes.filter((n) => n.t > now - 1.5);
+    this.notes = this.notes.filter((n) => n.t + (n.dur || 0) > now - 1.5);
 
     if (this.tension >= 1) this.end('snap');
     else if (this.progress >= f.stamina) this.end('caught');
@@ -344,11 +436,71 @@ export class RhythmGame {
       g.globalAlpha = fade;
     }
 
+    // hold bars sit underneath the notes
+    g.save();
+    roundRect(g, x0 + 3, y0 + 3, laneW - 6, laneH - 6, 21);
+    g.clip();
+    for (const n of this.notes) {
+      if (n.kind !== 'hold' || n.done) continue;
+      const active = this.hold && this.hold.note === n;
+      if (n.judged && n.judged !== 'miss' && !active && !n.broken) continue;
+      const xa = active ? hitX : xAt(n.t);
+      const xb = xAt(n.t + n.dur);
+      if (xb < hitX - 10 || xa > x0 + laneW + 30) continue;
+      const dead = n.broken || n.judged === 'miss';
+      g.globalAlpha = fade * (dead ? 0.35 : 1);
+      g.fillStyle = dead ? '#b9aea0' : TEAL;
+      roundRect(g, xa, cy - 15, Math.max(30, xb - xa), 30, 15);
+      g.fill();
+      // moving stripes so it reads as "keep going"
+      if (!dead) {
+        g.strokeStyle = 'rgba(255,255,255,0.45)';
+        g.lineWidth = 5;
+        const off = (now * (active ? 260 : 60)) % 26;
+        for (let sx = xa - 26 + off; sx < xb; sx += 26) {
+          if (sx < xa + 4) continue;
+          g.beginPath();
+          g.moveTo(sx, cy + 11);
+          g.lineTo(sx + 9, cy - 11);
+          g.stroke();
+        }
+        g.lineWidth = 3;
+        g.strokeStyle = '#ffffff';
+        roundRect(g, xa, cy - 15, Math.max(30, xb - xa), 30, 15);
+        g.stroke();
+        if (!active && xb - xa > 120) {
+          g.font = '700 14px Fredoka, sans-serif';
+          g.textAlign = 'center';
+          g.fillStyle = '#ffffff';
+          g.fillText('HOLD · KEEP SCROLLING', (xa + xb) / 2 + 14, cy + 5);
+        }
+      }
+      g.globalAlpha = fade;
+    }
+    // double-tap links
+    for (const n of this.notes) {
+      if (!n.pair || n.judged === 'miss' || n.pair.judged) continue;
+      const xa = n.judged ? hitX : xAt(n.t), xb = xAt(n.pair.t);
+      if (xb < x0 - 30 || xa > x0 + laneW + 30) continue;
+      g.strokeStyle = TEAL;
+      g.lineWidth = 12;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(xa, cy);
+      g.lineTo(xb, cy);
+      g.stroke();
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 3;
+      g.stroke();
+    }
+    g.restore();
+
     // notes
     for (const n of this.notes) {
       const x = xAt(n.t);
       if (x > x0 + laneW + 30) continue;
       if (n.judged && n.judged !== 'miss') continue;
+      if (n.kind === 'hold' && n.broken) continue;
       let alpha = 1, y = cy;
       if (n.judged === 'miss') {
         const k = (now - n.jt) / 0.4;
@@ -424,7 +576,19 @@ export class RhythmGame {
       g.restore();
     }
     const upcomingRun = this.notes.some((n) => !n.judged && n.dir < 0 && n.t - now < f.lead * 0.9 && n.t > now);
-    if (upcomingRun && this.active) {
+    if (this.hold && this.active) {
+      const left = Math.max(0, this.hold.end - now);
+      g.save();
+      g.globalAlpha = fade * (0.8 + Math.sin(now * 18) * 0.2);
+      g.font = '700 22px Fredoka, sans-serif';
+      g.lineWidth = 6;
+      g.strokeStyle = '#ffffff';
+      const label = `KEEP SCROLLING ↓  ${left.toFixed(1)}s`;
+      g.strokeText(label, W / 2, y0 - 52);
+      g.fillStyle = TEAL;
+      g.fillText(label, W / 2, y0 - 52);
+      g.restore();
+    } else if (upcomingRun && this.active) {
       const p = 0.75 + Math.sin(now * 14) * 0.25;
       g.save();
       g.globalAlpha = fade * p;

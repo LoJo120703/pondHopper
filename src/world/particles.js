@@ -71,6 +71,13 @@ export function createParticles(scene) {
     drip(x, y, z, n = 4) {
       for (let i = 0; i < n; i++) drops.spawn(x + (Math.random() - 0.5) * 0.2, y, z + (Math.random() - 0.5) * 0.2, (Math.random() - 0.5) * 0.6, Math.random() * 0.5, (Math.random() - 0.5) * 0.6, 0.03, 0.6);
     },
+    // sideways sheet of spray thrown off a moving bow
+    spray(x, z, vx, vz, strength = 1) {
+      const n = Math.round(2 + strength * 4);
+      for (let i = 0; i < n; i++) {
+        drops.spawn(x, 0.1, z, vx * (0.6 + Math.random() * 0.6), 1.2 + Math.random() * 1.8 * strength, vz * (0.6 + Math.random() * 0.6), 0.03 + Math.random() * 0.04, 0.4 + Math.random() * 0.3);
+      }
+    },
     puff(x, y, z) {
       smoke.spawn(x, y, z, 0.25 + Math.random() * 0.15, 0.4, (Math.random() - 0.5) * 0.15, 0.14 + Math.random() * 0.06, 4 + Math.random());
     },

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { fbm, smoothstep } from '../util/noise.js';
-import { toon } from './materials.js';
+import { fbm, smoothstep } from '../../util/noise.js';
+import { createTerrainMesh } from '../../world/terrain-mesh.js';
 
-export const WATER_LEVEL = 0;
+export { WATER_LEVEL } from '../../world/water.js';
+import { WATER_LEVEL } from '../../world/water.js';
 const LAND_BASE = 0.25;
 
 // The pond is a wobbly circle around the origin. Everything in the world keys
@@ -93,53 +94,6 @@ function colorAt(x, z, h, d, out) {
   return out;
 }
 
-// Polar grid: dense rings near the pond and clearing, coarse in the distance.
 export function createTerrain() {
-  const radii = [];
-  let r = 0;
-  while (r < 300) {
-    radii.push(r);
-    r += r < 95 ? 0.8 : 0.8 + (r - 95) * 0.065;
-  }
-  const SEG = 440;
-  const verts = radii.length * SEG;
-  const pos = new Float32Array(verts * 3);
-  const col = new Float32Array(verts * 3);
-  const c = new THREE.Color();
-  let k = 0;
-  for (let i = 0; i < radii.length; i++) {
-    for (let j = 0; j < SEG; j++) {
-      const th = (j / SEG) * Math.PI * 2;
-      const x = Math.cos(th) * radii[i];
-      const z = Math.sin(th) * radii[i];
-      const h = heightAt(x, z);
-      pos[k * 3] = x;
-      pos[k * 3 + 1] = h;
-      pos[k * 3 + 2] = z;
-      colorAt(x, z, h, shoreDistance(x, z), c);
-      col[k * 3] = c.r;
-      col[k * 3 + 1] = c.g;
-      col[k * 3 + 2] = c.b;
-      k++;
-    }
-  }
-  const index = [];
-  for (let i = 0; i < radii.length - 1; i++) {
-    for (let j = 0; j < SEG; j++) {
-      const a = i * SEG + j;
-      const b = i * SEG + ((j + 1) % SEG);
-      const cc = (i + 1) * SEG + j;
-      const d = (i + 1) * SEG + ((j + 1) % SEG);
-      index.push(a, b, cc, b, d, cc);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setIndex(index);
-  geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, toon(0xffffff, { vertexColors: true }));
-  mesh.receiveShadow = true;
-  mesh.name = 'terrain';
-  return mesh;
+  return createTerrainMesh({ heightAt, colorAt: (x, z, h, out) => colorAt(x, z, h, shoreDistance(x, z), out) });
 }

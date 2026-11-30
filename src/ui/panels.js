@@ -1,7 +1,10 @@
 import { GEAR, SLOTS, GEAR_BY_ID, gearStat } from '../data/gear.js';
-import { POND_FISH, RARITIES } from '../data/fish.js';
+import { POND_FISH, LAKE_FISH, RARITIES } from '../data/fish.js';
 import { AREAS, AREA_BY_ID } from '../data/areas.js';
+import { AREA } from '../world/area.js';
 import { gearSVG, fishSVG, coinSVG, stars } from './icons.js';
+
+const AREA_FISH = { pond: POND_FISH, lake: LAKE_FISH };
 
 function el(html) {
   const t = document.createElement('template');
@@ -41,7 +44,10 @@ export class Panels {
   show(name) {
     if (this.current === name) return;
     this.current = name;
-    if (name === 'shop') this.gilLine = GIL_LINES[Math.floor(Math.random() * GIL_LINES.length)];
+    if (name === 'shop') {
+      const lines = SHOPKEEPERS[AREA.shop.id].lines;
+      this.gilLine = lines[Math.floor(Math.random() * lines.length)];
+    }
     this.backdrop.classList.remove('hidden');
     this.render();
     requestAnimationFrame(() => this.backdrop.classList.add('in'));
@@ -82,10 +88,13 @@ export class Panels {
   shop() {
     const g = this.game;
     const s = g.save.data;
+    const keeper = SHOPKEEPERS[AREA.shop.id];
+    const slots = SLOTS.filter((t) => keeper.slots.includes(t.key));
+    if (!keeper.slots.includes(this.shopTab)) this.shopTab = slots[0].key;
     const body = el(`<div class="shop">
-      <div class="shop-gil"><div class="gil-face">${gilFace()}</div><div class="bubble">${this.gilLine}</div>
+      <div class="shop-gil"><div class="gil-face">${keeper.face()}</div><div class="bubble">${this.gilLine}</div>
         <div class="money pill big">${coinSVG}<span>$${s.money.toLocaleString()}</span></div></div>
-      <div class="tabs">${SLOTS.map((t) => `<button class="tab ${t.key === this.shopTab ? 'on' : ''}" data-tab="${t.key}">${gearSVG(t.key, '#3f9aa0', 26)}<span>${t.label}</span></button>`).join('')}</div>
+      <div class="tabs">${slots.map((t) => `<button class="tab ${t.key === this.shopTab ? 'on' : ''}" data-tab="${t.key}">${gearSVG(t.key, '#3f9aa0', 26)}<span>${t.label}</span></button>`).join('')}</div>
       <div class="items scrollable"></div>
     </div>`);
     body.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
@@ -95,24 +104,33 @@ export class Panels {
     }));
     const list = body.querySelector('.items');
     const slot = this.shopTab;
-    const equippedItem = slot === 'boat' ? null : GEAR_BY_ID[s.equipped[slot]];
-    GEAR[slot].forEach((item) => {
-      const owned = slot === 'boat' ? s.boats.includes(item.id) : s.owned.includes(item.id);
-      const equipped = slot !== 'boat' && s.equipped[slot] === item.id;
+    const isBoat = slot === 'boat';
+    const equippedItem = isBoat ? null : GEAR_BY_ID[s.equipped[slot]];
+    // the motor boat you own decides which engines fit
+    const motorBoat = GEAR.boat.filter((b) => b.kind === 'motor' && s.boats.includes(b.id)).sort((a, b) => b.maxHP - a.maxHP)[0];
+    // this shop's stock, plus anything you own from elsewhere so you can swap gear here
+    const items = GEAR[slot].filter((item) => item.shop === AREA.shop.id || s.owned.includes(item.id));
+    items.forEach((item) => {
+      const owned = isBoat ? s.boats.includes(item.id) : s.owned.includes(item.id) || (slot === 'engine' && item.stock && !!motorBoat);
+      const equipped = !isBoat && (s.equipped[slot] === item.id || (slot === 'engine' && !s.equipped.engine && item.stock && !!motorBoat));
+      const fits = slot !== 'engine' || (motorBoat && item.hp <= motorBoat.maxHP);
       const stat = gearStat(slot, item);
       const cur = equippedItem ? gearStat(slot, equippedItem) : null;
       let btn;
       if (item.comingSoon) btn = '<button class="buy" disabled>Coming soon</button>';
+      else if (slot === 'engine' && item.stock && !motorBoat) btn = '<button class="buy" disabled>Comes with a Jon Boat</button>';
       else if (equipped) btn = '<button class="buy equipped" disabled>Equipped ✓</button>';
-      else if (owned && slot === 'boat') btn = '<button class="buy equipped" disabled>Owned ✓</button>';
+      else if (owned && isBoat) btn = '<button class="buy equipped" disabled>Owned ✓</button>';
+      else if (owned && !fits) btn = '<button class="buy" disabled>Needs a bigger boat</button>';
       else if (owned) btn = '<button class="buy equip" data-act="equip">Equip</button>';
-      else if (s.money >= item.price) btn = `<button class="buy" data-act="buy">Buy <b>$${item.price}</b></button>`;
+      else if (slot === 'engine' && motorBoat && item.hp > motorBoat.maxHP) btn = `<button class="buy" disabled>Too big for a ${motorBoat.name}</button>`;
+      else if (s.money >= item.price) btn = `<button class="buy" data-act="buy">Buy <b>$${item.price.toLocaleString()}</b></button>`;
       else btn = `<button class="buy" disabled>Need $${(item.price - s.money).toLocaleString()} more</button>`;
       const better = stat && cur && stat.n > cur.n + 0.001;
       const card = el(`<div class="item ${item.comingSoon ? 'soon' : ''} ${equipped ? 'is-eq' : ''}">
         <div class="item-icon" style="--c:${item.color}">${gearSVG(slot, item.color, 54)}</div>
         <div class="item-info">
-          <h3>${item.name} ${owned && !equipped && slot !== 'boat' ? '<span class="tag">owned</span>' : ''}</h3>
+          <h3>${item.name} ${owned && !equipped && !isBoat ? '<span class="tag">owned</span>' : ''}${item.shop !== AREA.shop.id && !isBoat ? `<span class="tag">from ${SHOPKEEPERS[item.shop].short}</span>` : ''}</h3>
           <p>${item.desc}</p>
           ${stat ? `<div class="stat"><small>${stat.label}</small><div class="statbar"><i style="width:${Math.min(100, stat.n * 100)}%"></i></div><b class="${better ? 'up' : ''}">${stat.value}${better ? ' ▲' : ''}</b></div>` : ''}
         </div>
@@ -126,7 +144,7 @@ export class Panels {
       });
       list.appendChild(card);
     });
-    return this.frame("Gil's Bait & Tackle", 'shop-panel', body);
+    return this.frame(keeper.title, 'shop-panel', body);
   }
 
   // ---------- world map ----------
@@ -145,16 +163,22 @@ export class Panels {
       const boat = a.boat ? GEAR_BY_ID[a.boat] : null;
       const hasBoat = !a.boat || s.boats.includes(a.boat);
       const canAfford = a.fee !== null && s.money >= a.fee;
+      const status = g.unlockStatus(a.id);
+      const species = AREA_FISH[a.id];
+      const found = species ? species.filter((f) => s.log[f.id]).length : 0;
       let action;
       if (here) action = '<button class="buy equipped" disabled>You are here</button>';
-      else if (unlocked && a.playable) action = '<button class="buy" data-act="travel">Travel here</button>';
+      else if (unlocked && a.playable) action = `<button class="buy" data-act="travel">Travel to ${a.name}</button>`;
       else if (a.secret) action = '<button class="buy" disabled>???</button>';
-      else action = '<button class="buy" disabled>Coming in a future update</button>';
+      else if (!a.playable) action = '<button class="buy" disabled>Coming in a future update</button>';
+      else if (status.ok) action = `<button class="buy" data-act="unlock">Buy permit · $${a.fee.toLocaleString()}</button>`;
+      else action = `<button class="buy" disabled>${status.reason === 'boat' ? `Needs a ${boat.name}` : `Need $${(a.fee - s.money).toLocaleString()} more`}</button>`;
       side.innerHTML = `
         <div class="area-badge ${unlocked ? 'open' : 'locked'}">${unlocked ? 'UNLOCKED' : 'LOCKED'}</div>
         <h2>${a.name}</h2>
         <p>${a.desc}</p>
-        <div class="area-fish">${a.fish} species to discover</div>
+        <div class="area-fish">${species ? `${found}/${species.length} species discovered` : `${a.fish} species to discover`}</div>
+        ${a.id === 'lake' ? lakeChart() : ''}
         ${!unlocked && !a.secret ? `<div class="reqs">
           <h4>To unlock</h4>
           <div class="req ${canAfford ? 'ok' : ''}">${coinSVG}<span>Travel permit</span><b>$${a.fee.toLocaleString()}</b></div>
@@ -163,6 +187,8 @@ export class Panels {
         ${action}`;
       const tb = side.querySelector('[data-act="travel"]');
       if (tb) tb.addEventListener('click', () => g.travel(a.id));
+      const ub = side.querySelector('[data-act="unlock"]');
+      if (ub) ub.addEventListener('click', () => g.unlockArea(a.id));
       body.querySelectorAll('.pin').forEach((p) => p.classList.toggle('sel', p.dataset.id === this.mapSel));
     };
     body.querySelectorAll('.pin').forEach((p) => p.addEventListener('click', () => {
@@ -176,14 +202,24 @@ export class Panels {
 
   // ---------- fish log ----------
   log() {
-    const s = this.game.save.data;
-    const found = POND_FISH.filter((f) => s.log[f.id]).length;
+    const g = this.game;
+    const s = g.save.data;
+    if (!this.logArea || !s.unlockedAreas.includes(this.logArea)) this.logArea = s.currentArea;
+    const list = AREA_FISH[this.logArea] || AREA_FISH.pond;
+    const found = list.filter((f) => s.log[f.id]).length;
+    const tabs = Object.keys(AREA_FISH).filter((id) => s.unlockedAreas.includes(id));
     const body = el(`<div class="log">
-      <div class="log-head"><div>Willow Pond · <b>${found}/${POND_FISH.length}</b> discovered</div><div>Total caught <b>${s.stats.caught}</b> · Earned <b>$${s.stats.earned.toLocaleString()}</b></div></div>
+      ${tabs.length > 1 ? `<div class="tabs">${tabs.map((id) => `<button class="tab ${id === this.logArea ? 'on' : ''}" data-area="${id}"><span>${AREA_BY_ID[id].name}</span></button>`).join('')}</div>` : ''}
+      <div class="log-head"><div>${AREA_BY_ID[this.logArea].name} · <b>${found}/${list.length}</b> discovered</div><div>Total caught <b>${s.stats.caught}</b> · Earned <b>$${s.stats.earned.toLocaleString()}</b></div></div>
       <div class="log-grid scrollable"></div>
     </div>`);
+    body.querySelectorAll('[data-area]').forEach((b) => b.addEventListener('click', () => {
+      this.logArea = b.dataset.area;
+      g.audio.ui('tap');
+      this.render();
+    }));
     const grid = body.querySelector('.log-grid');
-    POND_FISH.forEach((f) => {
+    list.forEach((f) => {
       const entry = s.log[f.id];
       const r = RARITIES[f.rarity];
       grid.appendChild(el(`<div class="log-card ${entry ? '' : 'unknown'}" style="--rar:${r.color}">
@@ -273,7 +309,21 @@ function slider(k, label, v) {
   return `<label class="set"><span>${label}</span><input type="range" min="0" max="1" step="0.01" value="${v}" data-k="${k}"></label>`;
 }
 
+const LAKE_HINTS = {
+  rockbass: 'Hangs around the rocks near camp.',
+  cisco: 'Schools in open water.',
+  pickerel: 'Weedy water is a good bet.',
+  pike: 'Ambushes from the edge of the Weed Bay.',
+  smallmouth: 'Loves rocky drop-offs.',
+  walleye: 'Rocky Point after dark.',
+  laketrout: 'Cruises the open water and deep channel.',
+  tigermuskie: 'Prowls deep in the Weed Bay.',
+  sturgeon: 'Hugs the bottom of the Deep Channel.',
+  oldmirra: 'Only the very deepest hole, marked by bubbles.',
+};
+
 function hintFor(f) {
+  if (LAKE_HINTS[f.id] && AREA_FISH.lake.includes(f)) return LAKE_HINTS[f.id];
   const r = f.rarity;
   if (r === 'common') return 'Bites almost anywhere close to the dock.';
   if (r === 'uncommon') return 'Try casting a little farther out.';
@@ -291,6 +341,56 @@ function gilFace() {
     <circle cx="31" cy="44" r="3" fill="#1d1a18"/><circle cx="49" cy="44" r="3" fill="#1d1a18"/>
     <ellipse cx="40" cy="52" rx="5" ry="4" fill="#d99a74"/>
     <path d="M30 56 Q40 52 50 56" stroke="#d8d4cc" stroke-width="5" stroke-linecap="round" fill="none"/>
+  </svg>`;
+}
+
+function beaFace() {
+  return `<svg viewBox="0 0 80 80" width="64" height="64" aria-hidden="true">
+    <path d="M14 50 Q10 70 24 74 L56 74 Q70 70 66 50 Z" fill="#cfcfcf" stroke="#4a3626" stroke-width="3"/>
+    <circle cx="40" cy="46" r="24" fill="#d9a07a" stroke="#4a3626" stroke-width="3"/>
+    <path d="M12 34 Q40 4 68 34 L66 38 L14 38 Z" fill="#f4f1e8" stroke="#4a3626" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M14 38 L66 38" stroke="#1d1d22" stroke-width="5"/>
+    <path d="M22 40 Q40 50 58 40" stroke="#1d1d22" stroke-width="4" fill="none"/>
+    <circle cx="40" cy="27" r="4" fill="#f2b134" stroke="#4a3626" stroke-width="1.5"/>
+    <circle cx="31" cy="48" r="3" fill="#1d1a18"/><circle cx="49" cy="48" r="3" fill="#1d1a18"/>
+    <ellipse cx="28" cy="56" rx="4" ry="2.5" fill="#e88a7a" opacity="0.7"/><ellipse cx="52" cy="56" rx="4" ry="2.5" fill="#e88a7a" opacity="0.7"/>
+    <path d="M33 60 Q40 65 47 60" stroke="#4a3626" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  </svg>`;
+}
+
+const SHOPKEEPERS = {
+  gil: { title: "Gil's Bait & Tackle", short: "Gil's", slots: ['rod', 'reel', 'line', 'lure', 'boat'], face: gilFace, lines: GIL_LINES },
+  bea: {
+    title: "Bea's Marina",
+    short: "Bea's",
+    slots: ['rod', 'reel', 'line', 'lure', 'engine'],
+    face: beaFace,
+    lines: [
+      'Ahoy! Gil sends his regards. Mostly complaints.',
+      'Pike in the weeds, trout out deep. Simple as that.',
+      'A bigger outboard gets you to the channel in half the time.',
+      'Walleye bite best when the sun goes down.',
+      'Those red and green buoys mark the deep channel.',
+      "Old Mirra's been sinking boats since before I had a license.",
+      'Jerkbaits for the toothy ones. Trust me.',
+    ],
+  },
+};
+
+// Mini chart of Lake Mirren's zones for the map's side panel.
+function lakeChart() {
+  return `<svg viewBox="0 0 260 170" class="lake-chart" aria-label="Lake Mirren zones">
+    <rect width="260" height="170" rx="14" fill="#f3e4c2"/>
+    <path d="M40 92 Q20 60 52 44 Q70 36 86 50 Q110 20 160 22 Q215 22 232 60 Q246 100 214 130 Q180 156 130 152 Q90 150 70 128 Q44 124 40 92 Z" fill="#7fc3cf" stroke="#4f8fa0" stroke-width="3"/>
+    <ellipse cx="58" cy="76" rx="26" ry="24" fill="#6fae92" opacity="0.55"/>
+    <path d="M118 38 Q128 70 132 88 Q140 110 152 126" stroke="#2f6f8c" stroke-width="18" fill="none" stroke-linecap="round" opacity="0.6"/>
+    <path d="M236 82 L200 88" stroke="#b8a98a" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="198" cy="88" r="9" fill="none" stroke="#8a7560" stroke-width="2" stroke-dasharray="3 3"/>
+    <circle cx="130" cy="128" r="8" fill="#9bcf7a" stroke="#4a6e3a" stroke-width="2.5"/>
+    <g font-family="Fredoka, sans-serif" font-weight="700" font-size="11" fill="#4a3626" text-anchor="middle" paint-order="stroke" stroke="#f3e4c2" stroke-width="3">
+      <text x="58" y="80">Weed Bay</text><text x="142" y="70">Deep Channel</text><text x="200" y="74">Rocky Point</text>
+      <text x="182" y="120">Open Water</text><text x="130" y="148">Camp Island</text>
+    </g>
   </svg>`;
 }
 

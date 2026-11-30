@@ -4,7 +4,7 @@ const DEFAULTS = () => ({
   v: 1,
   money: 0,
   owned: ['rod_willow', 'reel_rusty', 'line_old', 'lure_bread'],
-  equipped: { rod: 'rod_willow', reel: 'reel_rusty', line: 'line_old', lure: 'lure_bread' },
+  equipped: { rod: 'rod_willow', reel: 'reel_rusty', line: 'line_old', lure: 'lure_bread', engine: null },
   boats: [],
   unlockedAreas: ['pond'],
   currentArea: 'pond',
@@ -12,6 +12,7 @@ const DEFAULTS = () => ({
   stats: { caught: 0, earned: 0, snapped: 0 },
   settings: { master: 0.8, music: 0.55, sfx: 0.85, offsetMs: 0 },
   seenTutorial: false,
+  visited: [],
 });
 
 export class Save {
@@ -29,6 +30,8 @@ export class Save {
           stats: { ...base.stats, ...parsed.stats },
           settings: { ...base.settings, ...parsed.settings },
         };
+        // older saves tracked the tutorial with a single flag
+        if (parsed.seenTutorial && !parsed.visited) this.data.visited = ['pond'];
       }
     } catch (e) {
       console.warn('save load failed', e);
