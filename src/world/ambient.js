@@ -71,8 +71,11 @@ function createMotes() {
     seeds.push({ x: (Math.random() - 0.5) * 2 * R, y: 0.3 + Math.random() * 4.5, z: (Math.random() - 0.5) * 2 * R, p: Math.random() * 100, s: 0.2 + Math.random() * 0.5 });
   }
   const geo = new THREE.BufferGeometry();
+  const col = new Float32Array(N * 3);
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const mat = new THREE.PointsMaterial({ size: 0.09, map: softDot(), color: '#fff3c4', transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  // additive blending, so a darker vertex colour = a fainter mote
+  const mat = new THREE.PointsMaterial({ size: 0.09, vertexColors: true, map: softDot(), color: '#fff3c4', transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;
   points.renderOrder = 3;
@@ -94,8 +97,13 @@ function createMotes() {
         pos[i * 3] = x;
         pos[i * 3 + 1] = s.y + focus.y + Math.sin(t * 0.4 * s.s + s.p) * 0.4;
         pos[i * 3 + 2] = z;
+        // motes (fireflies at night) hang around the shore, not out over open water
+        const out = AREA.shoreDistance(x, z);
+        const fade = out < 2 ? 1 : out > 9 ? 0 : 1 - (out - 2) / 7;
+        col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = fade;
       }
       geo.attributes.position.needsUpdate = true;
+      geo.attributes.color.needsUpdate = true;
     },
   };
 }

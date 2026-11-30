@@ -21,15 +21,16 @@ npm run build      # production build in dist/
 
 | Input | Action |
 | --- | --- |
-| `W A S D` | Walk (on the dock and in the clearing) / row the boat |
+| `W A S D` | Walk (on the dock and in the clearing) / row or drive the boat |
 | `Shift` | Jog |
 | Hold left click | Charge a cast; release to throw (the gold zone is a perfect cast) |
 | Left click | Hook the fish when the bobber dunks. Clicking during nibbles spooks it |
-| Scroll ↓ / ↑ | Hit the reel notes: teal = scroll down, orange = scroll up (give line) |
+| Scroll ↓ / ↑ | Hit the reel notes: teal = scroll down, orange = scroll up (give line). Keep scrolling down through **hold** notes; hit **double** notes twice, fast |
 | `Q` / `E` (or `← →`, right-drag) | Look left / right |
 | Scroll (when not reeling) | Zoom |
-| `F` | Talk to Gil (shop), board the rowboat, step onto the dock |
+| `F` | Talk to the shopkeeper (Gil / Bea), board the boat, step onto the dock |
 | `Tab` / `M` / `Esc` | Fish log / world map (after buying the boat) / menu |
+| `Ctrl + Shift + D` | Toggle dev mode (password prompt) |
 
 ## How it plays
 
@@ -39,7 +40,15 @@ npm run build      # production build in dist/
 - **Rarity comes from distance.** Fish farther from shore are rarer. Bubbling hotspots and nighttime (catfish!) improve the odds.
 - **Gear (Gil's Bait & Tackle):** the rod sets cast range, the reel sets the timing window, the line sets snap resistance, and the lure changes what bites.
 - **Rowboat ($300):** paddle anywhere on the pond, reach the deep middle (Old Whiskers lives there), and unlock the world map.
-  Other map areas (Lake, River, Coast, Ocean) are placeholders that show their unlock requirements.
+- **Lake Mirren:** buy the Jon Boat from Gil ($1,200), then pay the $1,500 permit on the world map. You start on an island campsite
+  with a short dock and **Bea's Marina**, which sells a gear tier above Gil's plus outboard engines.
+  - **Five zones**, each with its own fish: Island Shallows, Weed Bay, Rocky Point, Open Water and the Deep Channel.
+    Ten new species, including **Old Mirra**, a legendary that only bites in the deepest part of the channel.
+  - **Engines:** the jon boat comes with a 5 HP outboard. Bigger engines make the boat faster, up to the hull's max HP
+    (15 HP for the jon boat), and they carry over to bigger boats later. The rowboat stays at the pond.
+  - **New note types:** *hold* notes (keep scrolling down until the bar ends) and *double* notes (two quick ticks). Each species
+    has its own fight personality.
+- River, Coast and Ocean are still placeholders on the map that show their unlock requirements.
 - Progress saves to `localStorage`. You can reset it from the menu.
 
 ## Project layout
@@ -51,14 +60,18 @@ src/
   input.js           keyboard + mouse; wheel notches -> discrete ticks
   audio.js           WebAudio synth: sfx, ambience, idle music, reel groove
   save.js            localStorage persistence
-  world/             terrain, water shader, sky + stars, props, dock + shack,
-                     particles, ambient life, day/night palettes
+  dev.js             dev mode (Ctrl+Shift+D): unlimited money for testing
+  areas/             one folder per playable area (pond/, lake/): terrain, layout,
+                     props, structures, zones and fish rules
+  world/             shared world systems: terrain mesh, water shader, sky + stars,
+                     flora, shack builder, particles, ambient life, day/night
   actors/            character builder, player controller, rowboat
   fishing/           cast/bite state machine, rhythm minigame, rod, fish models
   data/              fish species + fight tuning, gear, map areas
   ui/                HUD, panels (shop, map, fish log, pause, title), icons
 scripts/
-  check-terrain.mjs  prints heights/depths at key spots
+  check-terrain.mjs  prints pond heights/depths at key spots
+  check-lake.mjs     same for Lake Mirren
   sim-difficulty.mjs Monte-Carlo catch rates per rarity, gear and skill level
 ```
 
@@ -70,4 +83,12 @@ The knobs are `FIGHT` in `src/data/fish.js`, the timing windows in `src/fishing/
 ### Debug hooks (dev console)
 
 `__game.step(seconds)` advances the simulation, `__game.debugView(px,py,pz, tx,ty,tz)` renders from any angle,
-`__game.dayT = 0.8` jumps to night, and `__game.save.data.money = 1000` gives test money.
+`__game.dayT = 0.8` jumps to night, and `__game.save.data.money = 1000` gives test money (or use dev mode).
+
+The reel minigame runs on the audio clock, not on `step()`. To bot-test a fight, replace `__game.audio.now` with a fake clock and advance it
+alongside `__game.frame(dt, false)`.
+
+### Dev mode
+
+Press `Ctrl + Shift + D` and enter the password `DEV` to get unlimited money (the balance refills after every purchase).
+Do the same again to turn it off, and your previous balance comes back. Anything you bought while it was on stays bought.

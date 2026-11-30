@@ -16,6 +16,7 @@ import { CameraRig } from './camera.js';
 import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
 import { Save } from './save.js';
+import { DevMode } from './dev.js';
 import { HUD } from './ui/hud.js';
 import { Panels } from './ui/panels.js';
 import { applyUiScale } from './ui/scale.js';
@@ -99,6 +100,7 @@ class Game {
     const uiRoot = document.getElementById('ui');
     this.ui = new HUD(uiRoot);
     this.panels = new Panels(uiRoot, this);
+    this.dev = new DevMode(this, uiRoot);
     this.ui.onAction = (a) => {
       if (a === 'log') this.panels.show('log');
       else if (a === 'map') this.openMap();
@@ -124,6 +126,7 @@ class Game {
 
     // restore progress
     this.ui.setMoney(s.money, false);
+    this.ui.setDev(!!s.dev);
     this.ui.setArea(AREA.name);
     this.applyGear();
     this.refreshBoat();
@@ -530,6 +533,7 @@ class Game {
     const zone = AREA.zoneAt(inBoat ? boat.pos.x : fishing.state !== 'idle' ? fishing.bobPos.x : player.pos.x, inBoat ? boat.pos.z : fishing.state !== 'idle' ? fishing.bobPos.z : player.pos.z);
     this.ui.setArea(AREA.name, zone?.name);
     this.ui.setSpeed(inBoat && boat.kind === 'motor' ? { speed: boat.speedAbs, hp: boat.engineHP, top: boat.topSpeed } : null);
+    this.dev.update();
     this.ui.update(dt);
     this.audio.updateAmbience(dt);
     if (render) this.composer.render();

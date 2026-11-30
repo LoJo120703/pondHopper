@@ -17,7 +17,7 @@ export class HUD {
     this.dom = el(`
       <div id="hud" class="hidden">
         <div class="hud-tl">
-          <div class="money pill">${coinSVG}<span class="money-val">0</span><span class="money-delta"></span></div>
+          <div class="money pill">${coinSVG}<span class="money-val">0</span><span class="money-delta"></span><span class="dev-badge hidden">DEV</span></div>
           <div class="area-chip"><span class="clock-icon"></span><span class="area-name">Willow Pond</span><span class="zone-name"></span><span class="clock-name"></span></div>
         </div>
         <div class="hud-tr">
@@ -51,6 +51,10 @@ export class HUD {
         if (this.onAction) this.onAction(b.dataset.act);
       }));
     this.setHint('foot');
+  }
+
+  setDev(on) {
+    this.$('.dev-badge').classList.toggle('hidden', !on);
   }
 
   show(v = true) {

@@ -13,6 +13,7 @@ const DEFAULTS = () => ({
   settings: { master: 0.8, music: 0.55, sfx: 0.85, offsetMs: 0 },
   seenTutorial: false,
   visited: [],
+  dev: null, // { prevMoney } while dev mode is on
 });
 
 export class Save {
