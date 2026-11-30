@@ -37,6 +37,7 @@ export const GEAR = {
     { id: 'lure_jerkbait', shop: 'bea', name: 'Jerkbait', price: 350, waitMult: 0.8, rarityMult: { common: 0.8, uncommon: 1.2, rare: 1.1, epic: 1.4, legendary: 1.3 }, speciesMult: { pickerel: 1.8, pike: 2.2, tigermuskie: 2.2, oldmirra: 1.6 }, color: '#7fd17a', desc: 'Twitchy minnow. Toothy weed-bed hunters can\'t resist.' },
     { id: 'lure_jig', shop: 'bea', name: 'Lead Jig', price: 300, waitMult: 0.8, rarityMult: { common: 0.9, uncommon: 1.2, rare: 1.3, epic: 1.0, legendary: 1.0 }, speciesMult: { walleye: 2.4, smallmouth: 2.0, rockbass: 1.3 }, color: '#e2574c', desc: 'Hops along the rocks. Walleye candy.' },
     { id: 'lure_spoon', shop: 'bea', name: 'Silver Spoon', price: 280, waitMult: 0.8, rarityMult: { common: 1.0, uncommon: 1.0, rare: 1.4, epic: 1.0, legendary: 1.0 }, speciesMult: { laketrout: 2.4, cisco: 1.8 }, color: '#dfe6ec', desc: 'Wobbles and flashes in open water. Trout chase it.' },
+    { id: 'lure_topwater', shop: 'bea', name: 'Topwater Plug', price: 420, topwater: true, targets: 'Bass', waitMult: 0.8, rarityMult: { common: 0.7, uncommon: 1.4, rare: 1.2, epic: 1.3, legendary: 1.0 }, speciesMult: { smallmouth: 2.4, bass: 2.0, pickerel: 1.8, pike: 1.6, tigermuskie: 1.8 }, color: '#c6e04a', desc: 'Cupped-face popper. Scroll down to chug it across the surface. Let it sit and nothing looks.' },
     { id: 'lure_sinker', shop: 'bea', name: 'Deep Sinker Rig', price: 600, waitMult: 0.85, rarityMult: { common: 0.6, uncommon: 0.9, rare: 1.3, epic: 1.6, legendary: 1.6 }, speciesMult: { sturgeon: 2.4, oldmirra: 2.0, laketrout: 1.3 }, color: '#5c6266', desc: 'Straight to the bottom of the channel. For the old giants.' },
   ],
   boat: [
@@ -83,7 +84,7 @@ export function gearStat(slot, item) {
     case 'reel': return { label: 'Timing window', value: `${Math.round(item.window * 100)}%`, n: item.window / 1.7 };
     case 'line': return { label: 'Line strength', value: `${Math.round(item.strength * 100)}%`, n: item.strength / 1.95 };
     case 'lure': {
-      if (item.speciesMult) return { label: 'Targets', value: item.name === 'Lead Jig' ? 'Walleye' : item.name === 'Silver Spoon' ? 'Trout' : item.name === 'Jerkbait' ? 'Pike' : 'Deep giants', n: 1 / item.waitMult - 0.4 };
+      if (item.speciesMult) return { label: 'Targets', value: item.targets ? item.targets : item.name ==='Lead Jig' ? 'Walleye' : item.name === 'Silver Spoon' ? 'Trout' : item.name === 'Jerkbait' ? 'Pike' : 'Deep giants', n: 1 / item.waitMult - 0.4 };
       const best = Object.entries(item.rarityMult).sort((a, b) => b[1] - a[1])[0][0];
       return { label: 'Attracts', value: best[0].toUpperCase() + best.slice(1), n: 1 / item.waitMult - 0.4 };
     }

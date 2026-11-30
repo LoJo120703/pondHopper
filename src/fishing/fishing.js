@@ -34,6 +34,44 @@ function createBobber() {
   return g;
 }
 
+// Topwater popper. Nose (cupped face, line tie) points along +z.
+function createPlug(color) {
+  const g = new THREE.Group();
+  g.rotation.order = 'YXZ';
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.13, 4, 12), toon(color));
+  body.rotation.x = Math.PI / 2;
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.041, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), toon('#fff6e0'));
+  belly.scale.set(1, 0.9, 2.4);
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.03, 14), toon('#2b2b2b'));
+  face.position.z = 0.106;
+  const eyeMat = toon('#1d1a18');
+  const ringMat = toon('#ffd54a');
+  [-1, 1].forEach((s) => {
+    const ring = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), ringMat);
+    ring.position.set(s * 0.034, 0.014, 0.06);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 4), eyeMat);
+    eye.position.set(s * 0.04, 0.015, 0.064);
+    g.add(ring, eye);
+  });
+  const hookMat = toon('#3a4044');
+  [0.03, -0.07].forEach((z) => {
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.003, 4, 10, Math.PI * 1.4), hookMat);
+    hook.position.set(0, -0.058, z);
+    hook.rotation.y = Math.PI / 2;
+    g.add(hook);
+  });
+  // feathered tail
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.08, 8), toon('#e8433a'));
+  tail.rotation.x = Math.PI / 2;
+  tail.position.z = -0.13;
+  [body, belly, face, tail].forEach((m) => {
+    m.castShadow = true;
+    g.add(m);
+  });
+  g.visible = false;
+  return g;
+}
+
 function createReticle() {
   const g = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false });
@@ -64,6 +102,15 @@ export class Fishing {
     this.bobPos = new THREE.Vector3();
     this.bobVel = new THREE.Vector3();
     this.bobDip = 0;
+
+    this.plug = createPlug('#c6e04a');
+    scene.add(this.plug);
+    this.topwater = false;
+    this.plugVel = 0; // m/s toward the angler after a pop
+    this.plugPitch = 0;
+    this.plugPitchV = 0;
+    this.lastPop = -1;
+    this.clock = 0;
 
     // screen-space thick line so the fishing line reads at any resolution
     this.lineGeo = new LineGeometry();
@@ -123,6 +170,10 @@ export class Fishing {
       this.rhythm.input(dir);
       this.reelSpin += dir * 1.4;
       return true;
+    }
+    if (this.topwater && this.state === 'waiting') {
+      if (dir > 0) this.popPlug();
+      return true; // the wheel works the plug, so it doesn't zoom
     }
     if (this.state === 'bite' && dir > 0) {
       this.hook();
@@ -214,6 +265,9 @@ export class Fishing {
     const g = this.game;
     const { input, player, ui, audio } = g;
     this.stateT += dt;
+    this.clock = t;
+    // the lure is locked in once it leaves the rod
+    if (this.state === 'idle' || this.state === 'charging') this.topwater = !!g.gear().lure.topwater;
     const tip = this.tipWorld(new THREE.Vector3());
     const canFish = g.canFish();
 
@@ -321,7 +375,10 @@ export class Fishing {
     if (this.bobPrev && !['idle', 'charging', 'snapped'].includes(this.state)) this.bobPrev.copy(this.bobPos);
     this.updateShadow(dt, t);
     this.bobber.position.copy(this.bobPos);
-    this.bobber.visible = this.state !== 'snapped' && this.state !== 'show' && this.state !== 'landing';
+    const lureVisible = this.state !== 'snapped' && this.state !== 'show' && this.state !== 'landing';
+    this.bobber.visible = lureVisible && !this.topwater;
+    this.plug.visible = lureVisible && this.topwater;
+    if (this.plug.visible) this.updatePlugPose(dt, tip);
     this.updateLine(tip, t);
     this.updateRodPose(dt, t);
     this.rhythm.update(dt);
@@ -387,6 +444,66 @@ export class Fishing {
     this.bobPos.set(p.x, waveHeight(p.x, p.z, t), p.z);
     this.newFish();
     this.setState('waiting');
+    if (this.topwater) {
+      this.plugVel = 0;
+      this.lastPop = -1;
+      ui.toast('Scroll ↓ to pop the plug!', 'good', 1500);
+    }
+  }
+
+  // ---------- topwater plug ----------
+  // Each scroll-down chugs the plug toward you. A steady cadence draws fish in
+  // fastest; spamming or letting it sit works far less.
+  popPlug() {
+    const { world, audio } = this.game;
+    const gap = this.lastPop < 0 ? 1 : this.clock - this.lastPop;
+    this.lastPop = this.clock;
+    const cadence = gap < 0.18 ? 0.3 : gap > 1.6 ? 0.7 : 1;
+    if (!this.fleeing) this.waitTimer -= 0.6 * cadence;
+    this.plugVel = 1.7;
+    this.plugPitchV += 9;
+    this.game.player.reelJerk = 1;
+    this.reelSpin += 1.4;
+    audio.chug(0.6 + cadence * 0.4);
+    world.particles.splash(this.bobPos.x, this.bobPos.z, 0.3);
+    world.water.addRipple(this.bobPos.x, this.bobPos.z, 0.55);
+  }
+
+  // slide toward the angler after a pop; reel back in once it's close
+  updatePlugDrift(dt) {
+    if (this.plugVel <= 0.01) return false;
+    const home = this.castOrigin();
+    _v.set(home.x - this.bobPos.x, 0, home.z - this.bobPos.z);
+    const d = _v.length();
+    const step = Math.min(d, this.plugVel * dt);
+    this.plugVel *= Math.exp(-6 * dt);
+    const nx = this.bobPos.x + (_v.x / d) * step, nz = this.bobPos.z + (_v.z / d) * step;
+    if (d < 2.6 || !this.landingValid(_v2.set(nx, 0, nz))) return true;
+    this.bobPos.x = nx;
+    this.bobPos.z = nz;
+    return false;
+  }
+
+  updatePlugPose(dt, tip) {
+    const p = this.plug;
+    p.position.copy(this.bobPos);
+    const inWater = !['idle', 'charging', 'flying', 'retrieving'].includes(this.state);
+    let rest = -0.35; // tail sits low in the water
+    let heading;
+    if (inWater) {
+      const home = this.castOrigin();
+      heading = Math.atan2(home.x - this.bobPos.x, home.z - this.bobPos.z);
+      p.position.y -= 0.015;
+    } else {
+      // hanging nose-up from the line
+      rest = -Math.PI / 2;
+      heading = this.game.player.heading;
+      p.position.y = Math.min(p.position.y + 0.1, tip.y);
+    }
+    // springy nose dig on each pop
+    this.plugPitchV += (-120 * (this.plugPitch - rest) - 10 * this.plugPitchV) * dt;
+    this.plugPitch += this.plugPitchV * dt;
+    p.rotation.set(this.plugPitch, heading, 0);
   }
 
   newFish(spooked = false) {
@@ -406,7 +523,14 @@ export class Fishing {
     const { ui, audio, world, input } = this.game;
     this.bobDip = damp(this.bobDip, this.state === 'bite' ? 0.3 : 0, this.state === 'bite' ? 18 : 6, dt);
     this.floatBobber(dt, t, -this.bobDip);
-    if (this.state === 'waiting') {
+    if (this.state === 'waiting' && this.topwater) {
+      // a plug sitting still only rarely gets looked at
+      if (!this.fleeing) this.waitTimer -= dt * 0.2;
+      if (this.updatePlugDrift(dt)) {
+        ui.toast('Worked it back to the shallows. Cast again!', 'warn', 1600);
+        this.retrieve();
+      } else if (this.waitTimer <= 0) this.blowUp();
+    } else if (this.state === 'waiting') {
       this.waitTimer -= dt;
       if (this.waitTimer <= 0) {
         this.setState('nibble');
@@ -443,6 +567,20 @@ export class Fishing {
         this.setState('waiting');
       }
     }
+  }
+
+  // topwater strike: no nibbles, the fish explodes on the plug
+  blowUp() {
+    const { ui, audio, world, cam } = this.game;
+    this.plugVel = 0;
+    this.setState('bite');
+    this.biteWindow = 1.0;
+    audio.splash(1.1);
+    audio.bite();
+    world.particles.splash(this.bobPos.x, this.bobPos.z, 1.3);
+    world.water.addRipple(this.bobPos.x, this.bobPos.z, 1.7);
+    cam.addShake(0.25);
+    ui.showBite(true);
   }
 
   spook() {

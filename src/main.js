@@ -525,7 +525,7 @@ class Game {
     if (inBoat) player.aimHeading = null;
     fishing.update(dt, t);
 
-    const hintMode = fishing.state === 'reeling' ? 'reel' : ['waiting', 'nibble', 'bite'].includes(fishing.state) ? 'wait' : inBoat ? (boat.kind === 'motor' ? 'motor' : 'boat') : 'foot';
+    const hintMode = fishing.state === 'reeling' ? 'reel' : ['waiting', 'nibble', 'bite'].includes(fishing.state) ? (fishing.topwater ? 'topwater' : 'wait') : inBoat ? (boat.kind === 'motor' ? 'motor' : 'boat') : 'foot';
     if (hintMode !== this._hint) {
       this._hint = hintMode;
       this.ui.setHint(hintMode);

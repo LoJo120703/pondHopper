@@ -180,6 +180,15 @@ export class AudioEngine {
     this.noiseBurst({ t, dur: 0.06, freq: 1500, q: 2, peak: 0.05 * strength });
   }
 
+  // topwater popper: a hollow "bloop" plus a little spray
+  chug(strength = 1) {
+    if (!this.ctx) return;
+    const t = this.t;
+    this.tone({ t, freq: 420 + Math.random() * 80, to: 130, dur: 0.12, peak: 0.2 * strength });
+    this.noiseBurst({ t, dur: 0.1, freq: 1100, sweepTo: 500, q: 1.5, peak: 0.12 * strength });
+    this.noiseBurst({ t: t + 0.03, dur: 0.12, type: 'highpass', freq: 3500, peak: 0.05 * strength });
+  }
+
   whoosh() {
     if (!this.ctx) return;
     this.noiseBurst({ t: this.t, dur: 0.35, freq: 400, sweepTo: 2200, q: 1.2, peak: 0.18, attack: 0.08 });

@@ -51,6 +51,9 @@ npm run build      # production build in dist/
     The **Bass Boat** ($4,500) is a metal-flake fibreglass boat with casting decks, a console and a steering wheel. It takes up to 60 HP.
     Engines go from 5 to 60 HP (13 to 41 mph), carry over to any boat that fits them, and the outboard's cowling takes the engine's colour.
     Buying a bigger boat fits the biggest engine you own. The rowboat stays at the pond.
+  - **Topwater Plug ($420 at Bea's):** a cast with this lure doesn't sit still. Each scroll-down pops it toward you with a splash.
+    A steady pop (about two a second) draws fish in fastest, while spamming it or letting it sit barely works. Strikes skip the nibbles and the fish
+    blows up on the surface, so click (or keep scrolling) to set the hook. Bass, pike and pickerel love it. If you work it back into the shallows, it reels in.
   - **New note types:** *hold* notes (keep scrolling down until the bar ends) and *double* notes (two quick ticks). Each species
     has its own fight personality.
 - River, Coast and Ocean are still placeholders on the map that show their unlock requirements.
