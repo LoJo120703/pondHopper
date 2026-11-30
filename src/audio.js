@@ -479,6 +479,11 @@ export class AudioEngine {
     this.setMusic('groove');
   }
 
+  // switch the backing track to a new tempo from time `at` onward (a fish's surge)
+  changeTempo(bpm, startTime, at, intensity) {
+    if (this.groove) this.groove.next = { bpm, startTime, at, intensity };
+  }
+
   stopGroove() {
     this.groove = null;
     this.setMusic('idle');
@@ -504,9 +509,19 @@ export class AudioEngine {
       }
     } else if (this.music.mode === 'groove' && this.groove) {
       const g = this.groove;
-      const spb = 60 / g.bpm;
+      let spb = 60 / g.bpm;
       // schedule on eighths relative to the chart start (beat 0 = count-in start)
       while (g.startTime + (g.nextBeat / 2) * spb < ahead) {
+        if (g.next && g.startTime + (g.nextBeat / 2) * spb >= g.next.at - 0.001) {
+          const n = g.next;
+          g.next = null;
+          g.bpm = n.bpm;
+          g.startTime = n.startTime;
+          g.intensity = n.intensity;
+          spb = 60 / g.bpm;
+          g.nextBeat = Math.round(((n.at - n.startTime) / spb) * 2);
+          continue;
+        }
         const half = g.nextBeat;
         const t = g.startTime + (half / 2) * spb;
         if (t >= ctx.currentTime - 0.01) {

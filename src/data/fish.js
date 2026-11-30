@@ -18,6 +18,22 @@ export const FIGHT = {
   legendary: { bpm: 122, lead: 1.15, stamina: 30, tensionMiss: 0.27, runPressure: 0.12, runChance: 0.42, offbeat: 0.55, density: 4 },
 };
 
+// How much of the reel's timing bonus and the line's snap bonus works on each
+// rarity (1 = all of it). Big fish shrug off fancy gear, so they stay a skill test.
+export const GEAR_GRIP = { common: 1, uncommon: 0.85, rare: 0.4, epic: 0.2, legendary: 0.2 };
+
+// Final surge: once a fish is `at` of the way reeled in it fights back harder.
+// bpm = tempo multiplier, runAdd = extra chance of runs, pressure = run tension
+// multiplier, missMul = how much more a miss hurts, offbeatAdd = more off-beat
+// notes, density = extra pattern difficulty tiers.
+// Tuned with scripts/sim-difficulty.mjs: a skilled player with the best gear
+// lands epics ~65-70% and legendaries ~35% of the time.
+export const SURGE = {
+  rare: { at: 0.62, bpm: 1.2, runAdd: 0.1, pressure: 1.25, missMul: 1.6, offbeatAdd: 0.3, density: 1 },
+  epic: { at: 0.6, bpm: 1.25, runAdd: 0.14, pressure: 1.35, missMul: 2.1, offbeatAdd: 0.3, density: 1 },
+  legendary: { at: 0.55, bpm: 1.28, runAdd: 0.18, pressure: 1.45, missMul: 1.8, offbeatAdd: 0.3, density: 1 },
+};
+
 // minOut = metres from the shoreline before this fish shows up.
 // size = display length in metres (a little exaggerated for the cartoon look).
 export const POND_FISH = [
@@ -49,17 +65,17 @@ export const POND_FISH = [
   {
     id: 'catfish', name: 'Channel Catfish', rarity: 'rare', value: 58, lbs: [2, 12], minOut: 16, size: 0.85, shape: 'catfish',
     colors: { back: '#4c5a66', side: '#8f9ba5', belly: '#eef0ef', fin: '#5a6670', accent: '#2b333a' }, pattern: 'spots-small',
-    blurb: 'Whiskered bottom dweller. Smells dinner from across the pond.',
+    blurb: 'Whiskered bottom dweller. Smells dinner from across the pond.', fight: { missMul: 1.3, runAdd: 0.05 },
   },
   {
     id: 'koi', name: 'Runaway Koi', rarity: 'epic', value: 140, lbs: [3, 10], minOut: 22, size: 0.75, shape: 'koi',
     colors: { back: '#ff7a2f', side: '#fff3e6', belly: '#fff8f0', fin: '#ffb37a', accent: '#d9361e' }, pattern: 'koi',
-    blurb: "Escaped from somebody's fancy garden. Has no regrets.",
+    blurb: "Escaped from somebody's fancy garden. Has no regrets.", fight: { bpmAdd: 6, missMul: 1.45, runAdd: 0.12 },
   },
   {
     id: 'whiskers', name: 'Old Whiskers', rarity: 'legendary', value: 480, lbs: [28, 46], minOut: 40, size: 1.5, shape: 'catfish',
     colors: { back: '#2f3a33', side: '#6f7d62', belly: '#d8d6b8', fin: '#3a463c', accent: '#1d241f' }, pattern: 'spots-small',
-    blurb: 'Pond legend. Gil swears this one stole his lunch in 1987.',
+    blurb: 'Pond legend. Gil swears this one stole his lunch in 1987.', fight: { missMul: 1.3, staminaMul: 1.1 },
   },
 ];
 

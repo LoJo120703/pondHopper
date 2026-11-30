@@ -92,6 +92,7 @@ export class Fishing {
     this.rhythm.onEnd = (r) => this.onReelEnd(r);
     this.rhythm.onHit = (n) => this.onNoteHit(n);
     this.rhythm.onMiss = () => this.onNoteMiss();
+    this.rhythm.onSurge = () => this.onSurge();
 
     this.aim = { dir: new THREE.Vector3(0, 0, -1), valid: false };
     this.castFrom = new THREE.Vector3();
@@ -502,6 +503,13 @@ export class Fishing {
     const { world } = this.game;
     this.game.player.reelJerk = n.dir > 0 ? 1 : -1;
     if (n.dir < 0) world.water.addRipple(this.fishPos.x, this.fishPos.z, 0.6);
+  }
+
+  onSurge() {
+    const { world, cam } = this.game;
+    cam.addShake(0.45);
+    world.particles.splash(this.fishPos.x, this.fishPos.z, 1.4);
+    world.water.addRipple(this.fishPos.x, this.fishPos.z, 1.6);
   }
 
   onNoteMiss() {

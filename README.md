@@ -37,6 +37,9 @@ npm run build      # production build in dist/
 - **Cast, wait, hook.** A fish's shadow swims up to the bobber, nibbles a few times, then pulls it under. Click on the big dip.
 - **Reel to the rhythm.** Notes slide into the ring in time with the music. Hits reel the fish in. Misses add line tension, and if tension maxes out the line snaps.
   When a fish **runs** (orange zone), scroll up to give it line.
+- **Big fish fight back.** Rarer fish only feel part of your reel and line bonus, so gear helps but can't buy a legendary.
+  Rare, epic and legendary fish also **surge** near the end of the fight (the red marker on the progress bar): the tempo jumps,
+  they run more, and misses hurt more.
 - **Rarity comes from distance.** Fish farther from shore are rarer. Bubbling hotspots and nighttime (catfish!) improve the odds.
 - **Gear (Gil's Bait & Tackle):** the rod sets cast range, the reel sets the timing window, the line sets snap resistance, and the lure changes what bites.
 - **Rowboat ($300):** paddle anywhere on the pond, reach the deep middle (Old Whiskers lives there), and unlock the world map.
@@ -78,7 +81,7 @@ scripts/
 ### Tuning difficulty
 
 `node scripts/sim-difficulty.mjs 40` simulates players with human-like timing error fighting every rarity tier.
-The knobs are `FIGHT` in `src/data/fish.js`, the timing windows in `src/fishing/rhythm.js`, and gear stats in `src/data/gear.js`.
+The knobs are `FIGHT`, `GEAR_GRIP`, `SURGE` and per-species `fight` mods in `src/data/fish.js`, the timing windows in `src/fishing/rhythm.js`, and gear stats in `src/data/gear.js`.
 
 ### Debug hooks (dev console)
 

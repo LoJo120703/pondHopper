@@ -1,4 +1,4 @@
-import { FIGHT, RARITIES } from '../data/fish.js';
+import { FIGHT, RARITIES, GEAR_GRIP, SURGE } from '../data/fish.js';
 import { roundRect } from '../util/geo.js';
 import { uiScale } from '../ui/scale.js';
 
@@ -55,8 +55,13 @@ export class RhythmGame {
     this.species = species;
     this.rarity = rarity;
     this.color = RARITIES[rarity].color;
-    this.window = window;
-    this.strength = strength;
+    // rarer fish only feel part of the gear bonus
+    const grip = GEAR_GRIP[rarity] ?? 1;
+    this.window = 1 + (window - 1) * grip;
+    this.strength = 1 + (strength - 1) * grip;
+    this.surge = SURGE[rarity] || null;
+    this.surged = false;
+    this.tempoBreak = null;
     this.offset = offsetMs / 1000;
     this.spb = 60 / f.bpm;
     this.barDur = this.spb * 4;
@@ -92,16 +97,55 @@ export class RhythmGame {
   get ratio() {
     return this.fight ? Math.min(1, this.progress / this.fight.stamina) : 0;
   }
+  // After a surge the tempo changes at a bar boundary; bars before it keep the old timing.
   barStart(i) {
+    const b = this.tempoBreak;
+    if (b && i < b.bar) return b.oldStart + i * b.oldBarDur;
     return this.startTime + i * this.barDur;
   }
+  barAt(t) {
+    const b = this.tempoBreak;
+    if (b && t < b.time) return Math.floor((t - b.oldStart) / b.oldBarDur);
+    return Math.floor((t - this.startTime) / this.barDur);
+  }
+  beatTime(k) {
+    const b = this.tempoBreak;
+    if (b && k < b.bar * 4) return b.oldStart + k * (b.oldBarDur / 4);
+    return this.startTime + k * this.spb;
+  }
+  beatAt(t) {
+    const b = this.tempoBreak;
+    if (b && t < b.time) return Math.floor((t - b.oldStart) / (b.oldBarDur / 4));
+    return Math.floor((t - this.startTime) / this.spb);
+  }
   phaseAt(t) {
-    const i = Math.floor((t - this.startTime) / this.barDur);
-    return this.barPhase[i] || 'pull';
+    return this.barPhase[this.barAt(t)] || 'pull';
+  }
+
+  // The fish's last stand: faster tempo from bar i on, more runs, denser patterns.
+  startSurge(i) {
+    const s = this.surge;
+    const f = this.fight;
+    this.surged = true;
+    const time = this.barStart(i);
+    this.tempoBreak = { bar: i, time, oldStart: this.startTime, oldBarDur: this.barDur };
+    f.bpm = Math.round(f.bpm * s.bpm);
+    f.runChance += s.runAdd;
+    f.runPressure *= s.pressure;
+    f.tensionMiss *= s.missMul;
+    f.offbeat = Math.min(0.8, f.offbeat + (s.offbeatAdd || 0));
+    f.density = Math.min(PATTERNS.length - 1, f.density + s.density);
+    this.spb = 60 / f.bpm;
+    this.barDur = this.spb * 4;
+    this.startTime = time - i * this.barDur;
+    this.surgeAt = time;
+    this.surgeShown = false;
+    this.audio.changeTempo?.(f.bpm, this.startTime, time, f.density);
   }
 
   genBar() {
     const f = this.fight;
+    if (this.surge && !this.surged && this.ratio >= this.surge.at) this.startSurge(this.nextBar);
     const i = this.nextBar++;
     // phase machine: pulls are where you reel, runs are where you give line
     if (this.phase === 'pull') {
@@ -296,6 +340,12 @@ export class RhythmGame {
       if (t >= this.hold.end) this.finishHold();
       else if (t - this.hold.lastTick > this.holdGap) this.breakHold();
     }
+    if (this.surged && !this.surgeShown && now >= this.surgeAt) {
+      this.surgeShown = true;
+      this.pop('SURGE!', '#e2574c', 1.6);
+      this.ringPulse = 1;
+      if (this.onSurge) this.onSurge();
+    }
     // count-in clicks
     const beat = Math.floor((now - this.startTime) / this.spb);
     if (beat >= 0 && beat < 4 && beat !== this.lastCountBeat) this.lastCountBeat = beat;
@@ -367,7 +417,7 @@ export class RhythmGame {
     g.save();
     roundRect(g, x0 + 3, y0 + 3, laneW - 6, laneH - 6, 21);
     g.clip();
-    const firstBar = Math.max(1, Math.floor((now - this.startTime) / this.barDur) - 1);
+    const firstBar = Math.max(1, this.barAt(now) - 1);
     for (let i = firstBar; i < this.nextBar; i++) {
       if (this.barPhase[i] !== 'run') continue;
       const a = Math.max(x0, xAt(this.barStart(i) - this.spb * 0.5));
@@ -378,9 +428,9 @@ export class RhythmGame {
       }
     }
     // beat lines
-    const b0 = Math.floor((now - this.startTime) / this.spb) - 1;
+    const b0 = this.beatAt(now) - 1;
     for (let k = Math.max(0, b0); k < b0 + f.lead / this.spb + 3; k++) {
-      const x = xAt(this.startTime + k * this.spb);
+      const x = xAt(this.beatTime(k));
       if (x < x0 || x > x0 + laneW) continue;
       g.strokeStyle = k % 4 === 0 ? 'rgba(120, 90, 60, 0.28)' : 'rgba(120, 90, 60, 0.12)';
       g.lineWidth = k % 4 === 0 ? 2.5 : 1.5;
@@ -553,6 +603,17 @@ export class RhythmGame {
     const pX = x0 + tW + 24;
     const pW = laneW - tW - 24;
     this.drawBar(g, pX, barY, pW, 18, this.ratio, '#25b3a1', 'REELING IN');
+    // where the fish will surge
+    if (this.surge) {
+      const sx = pX + pW * this.surge.at;
+      g.fillStyle = this.surged ? 'rgba(226, 87, 76, 0.45)' : '#e2574c';
+      g.beginPath();
+      g.moveTo(sx - 5, barY - 7);
+      g.lineTo(sx + 5, barY - 7);
+      g.lineTo(sx, barY - 1);
+      g.closePath();
+      g.fill();
+    }
     // little fish icon riding the progress bar
     drawFishIcon(g, pX + pW * this.ratio, barY + 9, this.color);
 
