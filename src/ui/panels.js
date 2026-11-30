@@ -217,8 +217,8 @@ export class Panels {
           <li><kbd>Hold click</kbd> charge cast, release to throw</li>
           <li><kbd>Click</kbd> when the bobber dunks to hook</li>
           <li><kbd>Scroll ↓ / ↑</kbd> hit the reel notes</li>
-          <li><kbd>Right-drag</kbd> or <kbd>← →</kbd> look around</li>
-          <li><kbd>E</kbd> talk / board / step off</li>
+          <li><kbd>Q</kbd> <kbd>E</kbd> look left / right (or <kbd>← →</kbd>, right-drag)</li>
+          <li><kbd>F</kbd> talk / board / step off</li>
           <li><kbd>Tab</kbd> fish log · <kbd>M</kbd> map</li>
         </ul>
       </div>

@@ -339,7 +339,7 @@ class Game {
       }
     }
     ui.setPrompt(prompt);
-    if (action && input.hit('KeyE')) action();
+    if (action && input.hit('KeyF')) action();
   }
 
   // Render one frame from an arbitrary vantage point (used by automated checks).
@@ -404,9 +404,9 @@ class Game {
 
     const camInput = this.panels.open
       ? null
-      : { dragX: input.mouse.dx, dragY: input.mouse.dy, zoom: fishing.state === 'reeling' ? 0 : input.zoom, keyYaw: input.axis('ArrowLeft', 'ArrowRight') };
+      : { dragX: input.mouse.dx, dragY: input.mouse.dy, zoom: fishing.state === 'reeling' ? 0 : input.zoom, keyYaw: input.axis('ArrowLeft', 'ArrowRight') + input.axis('KeyQ', 'KeyE') };
     const opts = {};
-    if (inBoat && boat.speedAbs > 0.2 && !input.mouse.right) {
+    if (inBoat && boat.speedAbs > 0.2 && !input.mouse.right && !camInput?.keyYaw) {
       opts.followYaw = boat.heading;
       opts.followStrength = Math.min(1.6, boat.speedAbs * 0.8);
     }

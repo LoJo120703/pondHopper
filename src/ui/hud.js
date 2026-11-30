@@ -26,7 +26,7 @@ export class HUD {
           <button class="hud-btn icon-only" data-act="pause" title="Menu (Esc)">${gearIconSmall()}</button>
         </div>
         <div class="gear-strip"></div>
-        <div class="prompt hidden"><kbd>E</kbd><span class="prompt-text"></span></div>
+        <div class="prompt hidden"><kbd>F</kbd><span class="prompt-text"></span></div>
         <div class="power hidden">
           <div class="power-label">CAST POWER</div>
           <div class="power-track"><div class="power-sweet"></div><div class="power-fill"></div></div>
@@ -103,8 +103,8 @@ export class HUD {
 
   setHint(mode) {
     const hints = {
-      foot: '<b>WASD</b> walk · <b>Hold click</b> cast · <b>Right-drag</b> look · <b>Scroll</b> zoom',
-      boat: '<b>W/S</b> row · <b>A/D</b> turn · <b>Stop</b> to cast · <b>E</b> near dock to step off',
+      foot: '<b>WASD</b> walk · <b>Q/E</b> look · <b>Hold click</b> cast · <b>F</b> interact · <b>Scroll</b> zoom',
+      boat: '<b>W/S</b> row · <b>A/D</b> turn · <b>Q/E</b> look · <b>Stop</b> to cast · <b>F</b> near dock to step off',
       wait: '<b>Wait for the big dip</b>, then click · <b>Click</b> to reel in early',
       reel: '<b>Scroll ↓</b> on teal notes · <b>Scroll ↑</b> on orange notes',
     };

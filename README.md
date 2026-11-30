@@ -26,9 +26,9 @@ npm run build      # production build in dist/
 | Hold left click | Charge a cast; release to throw (the gold zone is a perfect cast) |
 | Left click | Hook the fish when the bobber dunks. Clicking during nibbles spooks it |
 | Scroll ↓ / ↑ | Hit the reel notes: teal = scroll down, orange = scroll up (give line) |
-| Right-drag or `← →` | Look around |
+| `Q` / `E` (or `← →`, right-drag) | Look left / right |
 | Scroll (when not reeling) | Zoom |
-| `E` | Talk to Gil (shop), board the rowboat, step onto the dock |
+| `F` | Talk to Gil (shop), board the rowboat, step onto the dock |
 | `Tab` / `M` / `Esc` | Fish log / world map (after buying the boat) / menu |
 
 ## How it plays

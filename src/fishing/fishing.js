@@ -299,7 +299,7 @@ export class Fishing {
           m.rotation.set(0, player.heading + Math.PI / 2, Math.sin(t * 2.5) * 0.08);
           animateFish(m, t, 0.6, 0.5 + Math.sin(t * 3) * 0.3);
         }
-        if (this.stateT > 0.6 && (input.mouse.leftPressed || input.hit('KeyE') || input.hit('Space') || input.hit('Enter'))) this.finishShow();
+        if (this.stateT > 0.6 && (input.mouse.leftPressed || input.hit('KeyF') || input.hit('Space') || input.hit('Enter'))) this.finishShow();
         break;
       case 'retrieving': {
         const k = clamp(this.stateT / 0.45, 0, 1);
