@@ -21,11 +21,12 @@ export class HUD {
           <div class="area-chip"><span class="clock-icon"></span><span class="area-name">Willow Pond</span><span class="zone-name"></span><span class="clock-name"></span></div>
         </div>
         <div class="hud-tr">
+          <button class="hud-btn" data-act="tackle" title="Tackle box (I)">${tackleIconSmall()}<span>Tackle Box</span><kbd>I</kbd></button>
           <button class="hud-btn" data-act="log" title="Fish log (Tab)">${fishIconSmall()}<span>Fish Log</span><kbd>Tab</kbd></button>
           <button class="hud-btn hidden" data-act="map" title="World map (M)">${mapIconSmall()}<span>Map</span><kbd>M</kbd></button>
           <button class="hud-btn icon-only" data-act="pause" title="Menu (Esc)">${gearIconSmall()}</button>
         </div>
-        <div class="gear-strip"></div>
+        <div class="gear-strip" data-act="tackle" title="Open tackle box (I)"></div>
         <div class="prompt hidden"><kbd>F</kbd><span class="prompt-text"></span></div>
         <div class="power hidden">
           <div class="power-label">CAST POWER</div>
@@ -269,6 +270,9 @@ export class HUD {
   }
 }
 
+function tackleIconSmall() {
+  return '<svg viewBox="0 0 24 24" width="22" height="20" aria-hidden="true"><path d="M8 7 V5 a2 2 0 0 1 2 -2 h4 a2 2 0 0 1 2 2 V7" fill="none" stroke="#6b4a2e" stroke-width="2"/><rect x="2" y="7" width="20" height="14" rx="3" fill="#4f8f5c" stroke="#6b4a2e" stroke-width="1.8"/><path d="M2 12 H22" stroke="#6b4a2e" stroke-width="1.6"/><rect x="10" y="10.5" width="4" height="3.5" rx="1" fill="#ffd54a" stroke="#6b4a2e" stroke-width="1.2"/></svg>';
+}
 function fishIconSmall() {
   return '<svg viewBox="0 0 32 20" width="26" height="16" aria-hidden="true"><path d="M4 10 L-2 4 L-2 16 Z" transform="translate(4 0)" fill="#3f9aa0"/><ellipse cx="17" cy="10" rx="11" ry="7" fill="#3f9aa0"/><circle cx="22" cy="8" r="1.8" fill="#fff8ea"/></svg>';
 }

@@ -29,6 +29,7 @@ npm run build      # production build in dist/
 | `Q` / `E` (or `← →`, right-drag) | Look left / right |
 | Scroll (when not reeling) | Zoom |
 | `F` | Talk to the shopkeeper (Gil / Bea), board the boat, step onto the dock |
+| `I` | Tackle box: swap any rod, reel, line, lure or engine you own, anywhere (not while the line is out) |
 | `Tab` / `M` / `Esc` | Fish log / world map (after buying the boat) / menu |
 | `Ctrl + Shift + D` | Toggle dev mode (password prompt) |
 

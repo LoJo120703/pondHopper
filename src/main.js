@@ -102,7 +102,8 @@ class Game {
     this.panels = new Panels(uiRoot, this);
     this.dev = new DevMode(this, uiRoot);
     this.ui.onAction = (a) => {
-      if (a === 'log') this.panels.show('log');
+      if (a === 'tackle') this.panels.show('tackle');
+      else if (a === 'log') this.panels.show('log');
       else if (a === 'map') this.openMap();
       else if (a === 'pause') this.panels.show('pause');
     };
@@ -439,10 +440,11 @@ class Game {
       return;
     }
     if (panels.open) {
-      if ((input.hit('Tab') && panels.open === 'log') || (input.hit('KeyM') && panels.open === 'map')) panels.close();
+      if ((input.hit('Tab') && panels.open === 'log') || (input.hit('KeyM') && panels.open === 'map') || (input.hit('KeyI') && panels.open === 'tackle')) panels.close();
       ui.setPrompt(null);
       return;
     }
+    if (input.hit('KeyI')) panels.show('tackle');
     if (input.hit('Tab')) panels.show('log');
     if (input.hit('KeyM')) this.openMap();
 

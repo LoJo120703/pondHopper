@@ -67,7 +67,7 @@ export class Panels {
   }
 
   render() {
-    const map = { shop: () => this.shop(), map: () => this.map(), log: () => this.log(), pause: () => this.pause(), title: () => this.title() };
+    const map = { shop: () => this.shop(), tackle: () => this.tackle(), map: () => this.map(), log: () => this.log(), pause: () => this.pause(), title: () => this.title() };
     this.backdrop.innerHTML = '';
     const panel = map[this.current]();
     this.backdrop.appendChild(panel);
@@ -149,6 +149,84 @@ export class Panels {
       list.appendChild(card);
     });
     return this.frame(keeper.title, 'shop-panel', body);
+  }
+
+  // ---------- tackle box ----------
+  // Everything you own, swappable anywhere. Each slot is a tray of compartments.
+  tackle() {
+    const g = this.game;
+    const s = g.save.data;
+    const motorBoat = GEAR.boat.filter((b) => b.kind === 'motor' && s.boats.includes(b.id)).sort((a, b) => b.maxHP - a.maxHP)[0];
+    const trays = ['lure', 'rod', 'reel', 'line'].concat(motorBoat ? ['engine'] : []);
+    if (!trays.includes(this.tackleTab)) this.tackleTab = 'lure';
+    const slot = this.tackleTab;
+    const owns = (item) => s.owned.includes(item.id) || (slot === 'engine' && item.stock && !!motorBoat);
+    const eqId = (sl) => s.equipped[sl] || (sl === 'engine' && motorBoat ? GEAR.engine.find((e) => e.stock).id : null);
+    const items = GEAR[slot].filter(owns);
+    if (!items.some((i) => i.id === this.tackleSel)) this.tackleSel = eqId(slot) || items[0]?.id;
+    const lineOut = g.fishing.busy;
+    const label = (sl) => SLOTS.find((t) => t.key === sl).label;
+
+    const rigged = trays.map((sl) => {
+      const it = GEAR_BY_ID[eqId(sl)];
+      return it ? `<button class="rig ${sl === slot ? 'on' : ''}" data-tray="${sl}" style="--c:${it.color}">${gearSVG(sl, it.color, 34)}<span><small>${label(sl).replace(/s$/, '')}</small>${it.name}</span></button>` : '';
+    }).join('');
+    // pad the tray with empty compartments so it always looks like a box
+    const cols = slot === 'lure' ? 5 : 4;
+    const cells = Math.max(cols * 2, Math.ceil(items.length / cols) * cols);
+    const body = el(`<div class="tbox">
+      <div class="tbox-lid">
+        <div class="tbox-lid-label">Rigged up</div>
+        <div class="tbox-rigs">${rigged}</div>
+      </div>
+      <div class="tbox-trays">${trays.map((sl) => `<button class="tray-tab ${sl === slot ? 'on' : ''}" data-tray="${sl}">${gearSVG(sl, '#2f5e3a', 24)}<span>${label(sl)}</span><b>${GEAR[sl].filter((i) => s.owned.includes(i.id) || (sl === 'engine' && i.stock)).length}</b></button>`).join('')}</div>
+      <div class="tbox-tray scrollable" style="--cols:${cols}"></div>
+      <div class="tbox-detail"></div>
+    </div>`);
+    body.querySelectorAll('[data-tray]').forEach((b) => b.addEventListener('click', () => {
+      this.tackleTab = b.dataset.tray;
+      g.audio.ui('tap');
+      this.render();
+    }));
+
+    const tray = body.querySelector('.tbox-tray');
+    for (let i = 0; i < cells; i++) {
+      const item = items[i];
+      if (!item) {
+        tray.appendChild(el('<div class="cell empty"></div>'));
+        continue;
+      }
+      const eq = eqId(slot) === item.id;
+      const fits = slot !== 'engine' || item.hp <= motorBoat.maxHP;
+      const cell = el(`<button class="cell ${eq ? 'is-eq' : ''} ${item.id === this.tackleSel ? 'sel' : ''} ${fits ? '' : 'nofit'}" style="--c:${item.color}" title="${item.name}">
+        ${gearSVG(slot, item.color, 46)}<span>${item.name}</span>${eq ? '<i class="tied">✓</i>' : ''}
+      </button>`);
+      cell.addEventListener('click', () => {
+        this.tackleSel = item.id;
+        if (!eq && fits && !lineOut) g.equip(slot, item);
+        else g.audio.ui('tap');
+        this.render();
+      });
+      tray.appendChild(cell);
+    }
+
+    const sel = GEAR_BY_ID[this.tackleSel];
+    const detail = body.querySelector('.tbox-detail');
+    if (sel) {
+      const stat = gearStat(slot, sel);
+      const eq = eqId(slot) === sel.id;
+      const fits = slot !== 'engine' || sel.hp <= motorBoat.maxHP;
+      const note = eq ? `<span class="tb-note ok">${slot === 'lure' ? 'Tied on' : slot === 'engine' ? 'Bolted on' : 'In use'} ✓</span>`
+        : !fits ? `<span class="tb-note">Too big for the ${motorBoat.name}</span>`
+        : lineOut ? '<span class="tb-note">Reel in first to swap tackle</span>' : '';
+      detail.innerHTML = `<div class="item-icon" style="--c:${sel.color}">${gearSVG(slot, sel.color, 50)}</div>
+        <div class="item-info"><h3>${sel.name}</h3><p>${sel.desc}</p>
+        ${stat ? `<div class="stat"><small>${stat.label}</small><div class="statbar"><i style="width:${Math.min(100, stat.n * 100)}%"></i></div><b>${stat.value}</b></div>` : ''}</div>
+        ${note}`;
+    } else {
+      detail.innerHTML = '<p class="tb-empty">Nothing in this tray yet. The shop can fix that.</p>';
+    }
+    return this.frame('Tackle Box', 'tackle-panel', body);
   }
 
   // ---------- world map ----------
@@ -259,7 +337,7 @@ export class Panels {
           <li><kbd>Scroll ↓ / ↑</kbd> hit the reel notes</li>
           <li><kbd>Q</kbd> <kbd>E</kbd> look left / right (or <kbd>← →</kbd>, right-drag)</li>
           <li><kbd>F</kbd> talk / board / step off</li>
-          <li><kbd>Tab</kbd> fish log · <kbd>M</kbd> map</li>
+          <li><kbd>I</kbd> tackle box · <kbd>Tab</kbd> fish log · <kbd>M</kbd> map</li>
         </ul>
       </div>
       <div class="pause-actions">
