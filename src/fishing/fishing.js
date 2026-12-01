@@ -12,6 +12,7 @@ import { RhythmGame } from './rhythm.js';
 import { damp, clamp } from '../util/noise.js';
 
 const LINE_POINTS = 40;
+const FLY_POWER = [0.32, 0.58, 0.8, 1.0]; // cast distance by good false casts
 const MIN_CAST = 3;
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -267,7 +268,11 @@ export class Fishing {
     this.stateT += dt;
     this.clock = t;
     // the lure is locked in once it leaves the rod
-    if (this.state === 'idle' || this.state === 'charging') this.topwater = !!g.gear().lure.topwater;
+    if (this.state === 'idle' || this.state === 'charging') {
+      const gear = g.gear();
+      this.topwater = !!gear.lure.topwater;
+      this.flyRig = !!gear.rod.fly;
+    }
     const tip = this.tipWorld(new THREE.Vector3());
     const canFish = g.canFish();
 
@@ -286,9 +291,17 @@ export class Fishing {
         player.aimHeading = Math.atan2(this.aim.dir.x, this.aim.dir.z);
         this.showAimGuide(t);
         if (input.mouse.leftPressed && !g.uiBlocking()) {
+          const gear = g.gear();
+          if (!!gear.rod.fly !== !!gear.lure.fly) {
+            ui.toast(gear.rod.fly ? 'A fly rod needs a fly. Tie one on in your tackle box (I)' : 'Flies need a fly rod. Swap rods in your tackle box (I)', 'warn', 2600);
+            audio.ui('deny');
+            break;
+          }
           this.setState('charging');
           this.power = 0;
           this.powerDir = 1;
+          this.flyCast = !!gear.rod.fly;
+          if (this.flyCast) this.startFlyCast();
           audio.resume();
         }
         break;
@@ -297,13 +310,17 @@ export class Fishing {
         this.dangle(dt, tip);
         this.updateAim();
         player.aimHeading = Math.atan2(this.aim.dir.x, this.aim.dir.z);
-        this.power += this.powerDir * dt * 1.05;
-        if (this.power >= 1) {
-          this.power = 1;
-          this.powerDir = -1;
-        } else if (this.power <= 0) {
-          this.power = 0;
-          this.powerDir = 1;
+        if (this.flyCast) {
+          if (this.updateFlyCast(dt, tip, t)) break;
+        } else {
+          this.power += this.powerDir * dt * 1.05;
+          if (this.power >= 1) {
+            this.power = 1;
+            this.powerDir = -1;
+          } else if (this.power <= 0) {
+            this.power = 0;
+            this.powerDir = 1;
+          }
         }
         const land = this.landingFor(this.power);
         const valid = this.landingValid(land);
@@ -312,13 +329,14 @@ export class Fishing {
         this.reticle.userData.mat.color.set(valid ? '#ffffff' : '#ff6b5a');
         this.reticle.userData.ring.scale.setScalar(1 + Math.sin(t * 8) * 0.06);
         this.showArc(tip, land, true);
-        ui.showPower(this.power);
+        if (!this.flyCast) ui.showPower(this.power);
         g.cam.fovTarget = 52 - this.power * 4;
         if (input.mouse.rightPressed || !canFish) {
           ui.hidePower();
           g.cam.fovTarget = 52;
+          this.flyCast = false;
           this.setState('idle');
-        } else if (input.mouse.leftReleased || !input.mouse.left) {
+        } else if (!this.flyCast && (input.mouse.leftReleased || !input.mouse.left)) {
           this.cast(tip, land.clone(), valid);
         }
         break;
@@ -377,6 +395,12 @@ export class Fishing {
     this.bobber.position.copy(this.bobPos);
     const lureVisible = this.state !== 'snapped' && this.state !== 'show' && this.state !== 'landing';
     this.bobber.visible = lureVisible && !this.topwater;
+    // fly rods use a small orange strike indicator instead of the big bobber
+    if (this.flyRig !== this._bobberFly) {
+      this._bobberFly = this.flyRig;
+      this.bobber.scale.setScalar(this.flyRig ? 0.5 : 1);
+      this.bobber.children[0].material.color.set(this.flyRig ? '#ff9f1c' : '#e8433a');
+    }
     this.plug.visible = lureVisible && this.topwater;
     if (this.plug.visible) this.updatePlugPose(dt, tip);
     this.updateLine(tip, t);
@@ -405,6 +429,82 @@ export class Fishing {
     _v.subVectors(this.bobPos, tip);
     const len = _v.length();
     if (len > L) this.bobPos.copy(tip).addScaledVector(_v, L / len);
+  }
+
+  // ---------- fly casting ----------
+  // Click on the beat to false cast: each good one feeds out more line (up to 3).
+  // Stop clicking and the next forward stroke shoots it. A click off the beat
+  // throws a tailing loop that lands short.
+  startFlyCast() {
+    const reel = this.game.gear().reel;
+    this.fly = { ph: 0, good: 0, used: 0, period: 0.9, win: 0.13 + (reel.window - 1) * 0.12 };
+    this.power = FLY_POWER[0];
+    this.game.audio.whoosh();
+  }
+
+  updateFlyCast(dt, tip, t) {
+    const { input, ui, audio, player } = this.game;
+    const f = this.fly;
+    const prevBeat = Math.floor(f.ph);
+    f.ph += dt / f.period;
+    const beat = Math.round(f.ph); // nearest forward stop
+    const off = Math.abs(f.ph - beat) * f.period; // seconds from it
+    if (Math.floor(f.ph) > prevBeat) audio.ui('tap');
+    const shoot = (power, msg, kind) => {
+      this.power = power;
+      ui.hidePower();
+      if (msg) ui.toast(msg, kind, 1500);
+      const land = this.landingFor(this.power);
+      this.flyCast = false;
+      this.cast(tip, land.clone(), this.landingValid(land));
+    };
+    if (input.mouse.leftPressed && !this.game.uiBlocking()) {
+      if (beat >= 1 && off <= f.win && f.used < beat) {
+        f.used = beat;
+        f.good++;
+        this.power = FLY_POWER[f.good];
+        player.castFlick = 0.6;
+        audio.whoosh();
+        if (f.good >= 3) {
+          shoot(1, null);
+          return true;
+        }
+      } else if (f.ph > 0.25) {
+        shoot(FLY_POWER[f.good] * 0.6, 'Tailing loop! Click on the beat.', 'warn');
+        return true;
+      }
+    }
+    // a whole beat went by without a click: shoot what you've got
+    if (f.ph > f.used + 1 + f.win / f.period && f.ph > 1 + f.win / f.period) {
+      shoot(FLY_POWER[f.good], f.good === 0 ? 'Short cast. Click on the beat to feed out line.' : null, 'warn');
+      return true;
+    }
+    const frac = f.ph - Math.floor(f.ph);
+    ui.showPower(frac);
+    ui.setPowerLabel(`FALSE CAST ${'●'.repeat(f.good)}${'○'.repeat(3 - f.good)}`);
+    this.flySwing = 0.5 + 0.5 * Math.cos(f.ph * Math.PI * 2);
+    return false;
+  }
+
+  // rivers carry the float downstream while you wait
+  driftWithCurrent(dt) {
+    if (!AREA.currentAt) return false;
+    const c = AREA.currentAt(this.bobPos.x, this.bobPos.z);
+    if (Math.abs(c.x) + Math.abs(c.z) < 0.01) return false;
+    const nx = this.bobPos.x + c.x * 0.85 * dt, nz = this.bobPos.z + c.z * 0.85 * dt;
+    const o = this.castOrigin();
+    if (!this.landingValid(_v2.set(nx, 0, nz))) {
+      this.game.ui.toast('Your line drifted into the shallows. Cast again!', 'warn', 1800);
+      return true;
+    }
+    if (Math.hypot(nx - o.x, nz - o.z) > this.game.gear().rod.castRange + 10) {
+      this.game.ui.toast('Drifted out of range. Cast upstream and let it come to you!', 'warn', 2200);
+      return true;
+    }
+    this.bobPos.x = nx;
+    this.bobPos.z = nz;
+    if (Math.random() < dt * 2) this.game.world.water.addRipple(nx, nz, 0.25);
+    return false;
   }
 
   cast(tip, land, valid) {
@@ -509,11 +609,12 @@ export class Fishing {
   newFish(spooked = false) {
     const gear = this.game.gear();
     const p = this.castTo;
-    this.hooked = AREA.pickFish({ x: p.x, z: p.z, lure: gear.lure, night: this.game.isNight(), dayT: this.game.dayT });
+    this.hooked = AREA.pickFish({ x: p.x, z: p.z, lure: gear.lure, night: this.game.isNight(), dayT: this.game.dayT, wading: this.game.player.mode === 'foot' });
     const rarityWait = { common: 0, uncommon: 0.8, rare: 1.6, epic: 2.4, legendary: 3.2 }[this.hooked.species.rarity];
     this.waitTimer = (2.6 + Math.random() * 4.5 + rarityWait) * gear.lure.waitMult * (this.perfectCast ? 0.6 : 1) + (spooked ? 1.5 : 0);
     this.perfectCast = false;
-    this.nibbles = 1 + Math.floor(Math.random() * (this.hooked.species.rarity === 'common' ? 2 : 3));
+    // trout on a fly just rise and sip it, with barely a nibble first
+    this.nibbles = this.flyRig ? Math.floor(Math.random() * 2) : 1 + Math.floor(Math.random() * (this.hooked.species.rarity === 'common' ? 2 : 3));
     this.approach = Math.random() * Math.PI * 2;
     this.shadowScale = 0.45 + this.hooked.species.size * 0.9;
     this.fleeing = false;
@@ -522,6 +623,10 @@ export class Fishing {
   updateWaiting(dt, t) {
     const { ui, audio, world, input } = this.game;
     this.bobDip = damp(this.bobDip, this.state === 'bite' ? 0.3 : 0, this.state === 'bite' ? 18 : 6, dt);
+    if (this.state !== 'bite' && this.driftWithCurrent(dt)) {
+      this.retrieve();
+      return;
+    }
     this.floatBobber(dt, t, -this.bobDip);
     if (this.state === 'waiting' && this.topwater) {
       // a plug sitting still only rarely gets looked at
@@ -549,8 +654,15 @@ export class Fishing {
           this.setState('bite');
           this.biteWindow = 1.0;
           audio.bite();
-          world.particles.splash(this.bobPos.x, this.bobPos.z, 0.6);
-          world.water.addRipple(this.bobPos.x, this.bobPos.z, 1.3);
+          if (this.flyRig) {
+            // a rise: rings spreading out, a little sip of spray
+            audio.plop(0.9);
+            world.particles.splash(this.bobPos.x, this.bobPos.z, 0.35);
+            world.water.addRipple(this.bobPos.x, this.bobPos.z, 1.7);
+          } else {
+            world.particles.splash(this.bobPos.x, this.bobPos.z, 0.6);
+            world.water.addRipple(this.bobPos.x, this.bobPos.z, 1.3);
+          }
           ui.showBite(true);
         }
       }
@@ -916,6 +1028,6 @@ export class Fishing {
     player.rod.crank.rotation.x += (this.state === 'retrieving' ? -25 : -this.reelSpin * 12) * dt;
     player.fishingState = this.state;
     player.tension = this.state === 'reeling' ? this.rhythm.tension : 0;
-    player.chargePower = this.state === 'charging' ? this.power : 0;
+    player.chargePower = this.state === 'charging' ? (this.flyCast ? this.flySwing ?? 0.5 : this.power) : 0;
   }
 }

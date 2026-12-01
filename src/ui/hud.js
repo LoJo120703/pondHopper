@@ -156,6 +156,8 @@ export class HUD {
       motor: '<b>W</b> throttle · <b>S</b> reverse · <b>A/D</b> steer · <b>Q/E</b> look · <b>Stop</b> to cast · <b>F</b> near dock to step off',
       boat: '<b>W/S</b> row · <b>A/D</b> turn · <b>Q/E</b> look · <b>Stop</b> to cast · <b>F</b> near dock to step off',
       wait: '<b>Wait for the big dip</b>, then click · <b>Click</b> to reel in early',
+      river: '<b>W</b> throttle · <b>S</b> reverse · <b>A/D</b> steer · <b>R</b> anchor · <b>Stop</b> to cast · <b>F</b> wade in / step off',
+      flycast: '<b>Click on the beat</b> to false cast (up to 3) · <b>stop clicking</b> to shoot the line',
       topwater: '<b>Scroll ↓</b> to pop the plug · <b>Click</b> when it blows up · <b>Right-click</b> to reel in',
       reel: '<b>Scroll ↓</b> on teal notes · <b>Scroll ↑</b> on orange notes',
     };
@@ -185,6 +187,12 @@ export class HUD {
 
   hidePower() {
     this.$('.power').classList.add('hidden');
+    this.setPowerLabel('CAST POWER');
+  }
+
+  setPowerLabel(text) {
+    const l = this.$('.power-label');
+    if (l.textContent !== text) l.textContent = text;
   }
 
   showBite(v) {

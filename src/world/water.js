@@ -14,6 +14,37 @@ export function waveHeight(x, z, t) {
   );
 }
 
+// Rivers: bake depth + current together (one lookup per texel). The flow
+// texture stores the current in m/s, mapped from -4..4 into 0..1.
+function bakeRiverTextures(sample, minX, minZ, size, RES) {
+  const depthData = new Uint8Array(RES * RES);
+  const flowData = new Uint8Array(RES * RES * 4);
+  const o = { x: 0, z: 0, depth: 0 };
+  for (let j = 0; j < RES; j++) {
+    for (let i = 0; i < RES; i++) {
+      const x = minX + ((i + 0.5) / RES) * size;
+      const z = minZ + ((j + 0.5) / RES) * size;
+      sample(x, z, o);
+      const k = j * RES + i;
+      const depth = Math.min(MAX_DEPTH, Math.max(0, o.depth));
+      depthData[k] = Math.round(Math.sqrt(depth / MAX_DEPTH) * 255);
+      flowData[k * 4] = Math.round(Math.max(0, Math.min(1, o.x / 8 + 0.5)) * 255);
+      flowData[k * 4 + 1] = Math.round(Math.max(0, Math.min(1, o.z / 8 + 0.5)) * 255);
+      flowData[k * 4 + 2] = 0;
+      flowData[k * 4 + 3] = 255;
+    }
+  }
+  const tex = (data, format) => {
+    const t = new THREE.DataTexture(data, RES, RES, format, THREE.UnsignedByteType);
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.needsUpdate = true;
+    return t;
+  };
+  return { depth: tex(depthData, THREE.RedFormat), flow: tex(flowData, THREE.RGBAFormat) };
+}
+
 function bakeDepthTexture(heightAt, minX, minZ, size, RES) {
   const data = new Uint8Array(RES * RES);
   for (let j = 0; j < RES; j++) {
@@ -66,6 +97,8 @@ const fragmentShader = /* glsl */ `
   uniform vec4 uShadowRects[4];
   uniform vec2 uShadowOffset;
   uniform vec3 uHoles[5];
+  uniform sampler2D uFlow;
+  uniform float uFlowOn;
   varying vec3 vWorld;
   #include <common>
   #include <fog_pars_fragment>
@@ -110,18 +143,35 @@ const fragmentShader = /* glsl */ `
          + vnoise(p * 3.1 + vec2(t * 0.17, t * 0.13)) * 0.1;
   }
 
+  // flowing water: two copies of the surface slide along the current and
+  // cross-fade, so the pattern drifts downstream without stretching forever
+  vec2 gFlow;
+  float gPh0, gPh1, gW;
+  float surfAt(vec2 p, float t) {
+    if (uFlowOn < 0.5) return surf(p, t);
+    vec2 o0 = gFlow * gPh0 * 3.0, o1 = gFlow * gPh1 * 3.0;
+    return mix(surf(p - o0, t), surf(p - o1 + 17.3, t), gW);
+  }
+
   void main() {
     vec2 p = vWorld.xz;
     float t = uTime;
     vec2 uv = (p - uBoundsMin) / uBoundsSize;
     float enc = texture2D(uDepth, uv).r;
     float depth = enc * enc * 16.0;
+    gFlow = uFlowOn > 0.5 ? (texture2D(uFlow, uv).rg * 2.0 - 1.0) * 4.0 : vec2(0.0);
+    float spd = length(gFlow);
+    gPh0 = fract(t / 3.0);
+    gPh1 = fract(t / 3.0 + 0.5);
+    gW = abs(gPh0 * 2.0 - 1.0);
 
     float e = 0.12;
-    float h0 = surf(p, t);
-    float hx = surf(p + vec2(e, 0.0), t);
-    float hz = surf(p + vec2(0.0, e), t);
-    vec3 N = normalize(vec3((h0 - hx) / e * 0.35, 1.0, (h0 - hz) / e * 0.35));
+    float h0 = surfAt(p, t);
+    float hx = surfAt(p + vec2(e, 0.0), t);
+    float hz = surfAt(p + vec2(0.0, e), t);
+    // fast water is choppier
+    float chop = 0.35 + min(spd, 3.5) * 0.12;
+    vec3 N = normalize(vec3((h0 - hx) / e * chop, 1.0, (h0 - hz) / e * chop));
 
     float ringGlow = 0.0;
     for (int i = 0; i < MAX_RIPPLES; i++) {
@@ -180,7 +230,20 @@ const fragmentShader = /* glsl */ `
     float shoreFoam = 1.0 - smoothstep(0.07 + fn * 0.1, 0.1 + fn * 0.1, depth);
     float wave = 0.28 + 0.09 * sin(t * 1.2 + fn * 5.0);
     float band = (1.0 - smoothstep(0.025, 0.05, abs(depth - wave))) * step(0.42, fn);
-    float foam = max(shoreFoam, band * 0.8);
+    // rivers have long knee-deep bars, where a lapping band would blotch everything
+    float foam = max(shoreFoam, band * 0.8 * (1.0 - 0.75 * uFlowOn));
+    if (uFlowOn > 0.5 && spd > 0.6) {
+      // white streaks stretched along the current, and churn over shallow rocks
+      vec2 dir = gFlow / spd;
+      vec2 perp = vec2(-dir.y, dir.x);
+      float along = dot(p, dir), across = dot(p, perp);
+      float streak = vnoise(vec2(along * 0.3 - t * spd * 0.3, across * 2.4));
+      foam = max(foam, smoothstep(0.58, 0.78, streak) * smoothstep(1.2, 2.8, spd) * 0.9);
+      float churn = vnoise(p * 1.7 - gFlow * t * 0.45);
+      foam = max(foam, smoothstep(0.55, 0.75, churn) * smoothstep(1.0, 0.35, depth) * smoothstep(1.0, 2.4, spd));
+      // soft seams where slow and fast water meet
+      foam = max(foam, smoothstep(0.62, 0.7, vnoise(vec2(along * 0.12 - t * spd * 0.12, across * 0.9))) * smoothstep(0.6, 1.4, spd) * 0.35);
+    }
     foam = max(foam, smoothstep(0.5, 0.7, ringGlow) * 0.85);
     col = mix(col, uFoam, foam);
 
@@ -216,10 +279,22 @@ export function createWater(palette, sunDir, bounds) {
       uShadowRects: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) },
       uShadowOffset: { value: new THREE.Vector2(0, 0) },
       uHoles: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector3(0, 0, 0.001)) },
+      uFlow: { value: null },
+      uFlowOn: { value: 0 },
     },
   ]);
   uniforms.uTime = sharedUniforms.uTime;
-  uniforms.uDepth.value = bakeDepthTexture(heightAt, minX, minZ, size, res);
+  if (bounds.sample) {
+    const baked = bakeRiverTextures(bounds.sample, minX, minZ, size, res);
+    uniforms.uDepth.value = baked.depth;
+    uniforms.uFlow.value = baked.flow;
+    uniforms.uFlowOn.value = 1;
+  } else {
+    uniforms.uDepth.value = bakeDepthTexture(heightAt, minX, minZ, size, res);
+    // still bind something so the sampler is valid
+    uniforms.uFlow.value = new THREE.DataTexture(new Uint8Array([128, 128, 0, 255]), 1, 1, THREE.RGBAFormat);
+    uniforms.uFlow.value.needsUpdate = true;
+  }
 
   const mat = new THREE.ShaderMaterial({
     uniforms,

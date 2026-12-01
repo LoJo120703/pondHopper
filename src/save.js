@@ -1,4 +1,6 @@
-const KEY = 'pondfishing.save.v1';
+// ?sandbox in the URL plays on a separate save slot, for testing without touching real progress
+const SANDBOX = typeof location !== 'undefined' && new URLSearchParams(location.search).has('sandbox');
+const KEY = SANDBOX ? 'pondfishing.sandbox.v1' : 'pondfishing.save.v1';
 
 const DEFAULTS = () => ({
   v: 1,

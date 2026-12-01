@@ -491,7 +491,24 @@ export class Boat {
     this.pitch = 0;
     this.roll = 0;
     this.engineHP = 5;
-    game.scene.add(this.group);
+    // rivers: the current carries the boat unless the anchor is down
+    this.anchored = false;
+    this.drift = new THREE.Vector3();
+    this.escape = new THREE.Vector3(); // away from whatever the hull is touching
+    this.contact = new THREE.Vector3(); // last known direction out of a collision
+    this.stuckT = 0;
+    this.recoverT = 0;
+    this.anchorRope = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.6, 5), new THREE.MeshLambertMaterial({ color: '#c9b48a' }));
+    this.anchorRope.visible = false;
+    game.scene.add(this.group, this.anchorRope);
+  }
+
+  setAnchor(down) {
+    this.anchored = down;
+    if (down) {
+      this.speed *= 0.3;
+      this.angVel = 0;
+    }
   }
 
   // swap the hull (e.g. jon boat -> bass boat); keeps position and state
@@ -522,6 +539,8 @@ export class Boat {
     this.pos.set(m.x, 0, m.z);
     this.heading = m.heading;
     this.speed = this.angVel = this.throttle = 0;
+    this.anchored = false;
+    this.drift.set(0, 0, 0);
   }
 
   get topSpeed() {
@@ -550,10 +569,28 @@ export class Boat {
   }
 
   collides() {
-    return this.hullPoints().some((p) => {
-      if (AREA.waterDepthAt(p.x, p.z) < 0.4) return true;
-      return AREA.dockSolids.some((s) => p.x > s.minX && p.x < s.maxX && p.z > s.minZ && p.z < s.maxZ);
-    });
+    return this.penetration() > 0;
+  }
+
+  // How badly the hull is wedged into shallows, rocks or the dock (0 = floating free).
+  // Also leaves the direction away from whatever it's touching in this.escape.
+  penetration() {
+    let pen = 0;
+    let ex = 0, ez = 0;
+    for (const p of this.hullPoints()) {
+      let hit = 0;
+      const d = AREA.waterDepthAt(p.x, p.z);
+      if (d < 0.4) hit = 0.4 - d + 0.05;
+      if (AREA.dockSolids.some((s) => p.x > s.minX && p.x < s.maxX && p.z > s.minZ && p.z < s.maxZ)) hit += 0.5;
+      if (hit > 0) {
+        pen += hit;
+        ex += (this.pos.x - p.x) * hit;
+        ez += (this.pos.z - p.z) * hit;
+      }
+    }
+    const l = Math.hypot(ex, ez);
+    this.escape.set(l > 1e-4 ? ex / l : 0, 0, l > 1e-4 ? ez / l : 0);
+    return pen;
   }
 
   // drive: { throttle -1..1, turn -1..1 } or null when nobody is aboard
@@ -564,21 +601,20 @@ export class Boat {
     if (this.kind === 'motor') this.driveMotor(dt, throttle, turn, !!drive);
     else this.driveOars(dt, throttle, turn);
 
-    const oldX = this.pos.x, oldZ = this.pos.z, oldH = this.heading;
-    this.heading += this.angVel * dt;
-    this.pos.x += Math.sin(this.heading) * this.speed * dt;
-    this.pos.z += Math.cos(this.heading) * this.speed * dt;
-    if (this.collides()) {
-      this.pos.x = oldX;
-      this.pos.z = oldZ;
-      this.heading = oldH;
-      if (Math.abs(this.speed) > 0.6) {
-        this.game.audio.bump(Math.min(1, Math.abs(this.speed) / 6));
-        this.game.cam.addShake(Math.min(0.7, 0.15 + Math.abs(this.speed) * 0.06));
-      }
-      this.speed *= -0.25;
-      this.angVel *= -0.3;
+    // the river pushes you downstream while you're aboard; an anchor holds you still
+    if (AREA.currentAt && drive && !this.anchored) {
+      const c = AREA.currentAt(this.pos.x, this.pos.z);
+      this.drift.x = damp(this.drift.x, c.x, 1.5, dt);
+      this.drift.z = damp(this.drift.z, c.z, 1.5, dt);
+    } else {
+      this.drift.x = damp(this.drift.x, 0, 3, dt);
+      this.drift.z = damp(this.drift.z, 0, 3, dt);
     }
+    if (this.anchored) {
+      this.speed *= Math.exp(-3 * dt);
+      this.angVel *= Math.exp(-3 * dt);
+    }
+    this.moveWithCollisions(dt, !!drive);
     this.speedAbs = Math.abs(this.speed);
 
     // bob on the swell; motor boats lift their bow when planing
@@ -596,6 +632,19 @@ export class Boat {
 
     if (this.kind === 'motor') this.animateMotor(dt, t);
     else this.animateOars();
+
+    // anchor line off the bow
+    this.anchorRope.visible = this.anchored;
+    if (this.anchored) {
+      const bow = this.spec.L / 2 - 0.35;
+      this.anchorRope.position.set(this.pos.x + fx * bow, this.pos.y - 0.5, this.pos.z + fz * bow);
+      this.anchorRope.rotation.set(0.35 * Math.cos(this.heading), 0, -0.35 * Math.sin(this.heading));
+    }
+    // a little wake trails off a boat sitting in the current
+    if (this.anchored && AREA.currentAt) {
+      const c = AREA.currentAt(this.pos.x, this.pos.z);
+      if (Math.hypot(c.x, c.z) > 0.6 && Math.random() < dt * 3) this.game.world.water.addRipple(this.pos.x + c.x * 0.8, this.pos.z + c.z * 0.8, 0.4);
+    }
 
     // wake ripples behind the stern, spray off the bow when fast
     this.wakeT -= dt;
@@ -615,6 +664,129 @@ export class Boat {
         }
       }
     }
+  }
+
+  // Move, turn and drift, but never wedge the hull deeper into rocks or shallows.
+  // The hull may graze a rock, and any move that doesn't make things worse is
+  // allowed, so a pinned boat can always turn or slide free. If it stays stuck,
+  // it swings round to face up or down river and sidesteps toward deeper water.
+  moveWithCollisions(dt, aboard) {
+    const GRAZE = 0.12;
+    const pen0 = this.penetration();
+    if (pen0 > 0) this.contact.copy(this.escape);
+    const allowed = (pen) => pen <= Math.max(pen0 + 1e-4, GRAZE);
+    const oldX = this.pos.x, oldZ = this.pos.z, oldH = this.heading;
+    const recovering = aboard && this.recoverT > 0;
+    if (recovering) {
+      // the current lets go while the boat works itself free
+      this.drift.set(0, 0, 0);
+      this.recover(dt);
+      return;
+    }
+    if (!aboard) this.recoverT = 0;
+    let vx = Math.sin(oldH) * this.speed + this.drift.x, vz = Math.cos(oldH) * this.speed + this.drift.z;
+    const tryMove = (dh, mx, mz) => {
+      this.heading = oldH + dh;
+      this.pos.x = oldX + mx * dt;
+      this.pos.z = oldZ + mz * dt;
+      return allowed(this.penetration());
+    };
+    const turn = this.angVel * dt;
+    let hit = false;
+    if (!tryMove(turn, vx, vz)) {
+      hit = true;
+      // the blocked pose tells us which way the rock is: slide along it instead
+      if (this.escape.lengthSq() > 0) this.contact.copy(this.escape);
+      const nx = this.contact.x, nz = this.contact.z;
+      const into = vx * nx + vz * nz;
+      if (into < 0) {
+        vx -= nx * into;
+        vz -= nz * into;
+      }
+      const dInto = this.drift.x * nx + this.drift.z * nz;
+      if (dInto < 0) {
+        this.drift.x -= nx * dInto;
+        this.drift.z -= nz * dInto;
+      }
+      // then try: slide + turn, slide, pivot away from the rock while turning, just turn
+      if (!tryMove(turn, vx, vz) && !tryMove(0, vx, vz) && !tryMove(turn, nx * 0.8, nz * 0.8) && !tryMove(turn, 0, 0)) tryMove(0, 0, 0);
+      if (Math.abs(this.speed) > 0.6) {
+        this.game.audio.bump(Math.min(1, Math.abs(this.speed) / 6));
+        this.game.cam.addShake(Math.min(0.7, 0.15 + Math.abs(this.speed) * 0.06));
+      }
+      this.speed *= -0.25;
+    }
+
+    const moved = Math.hypot(this.pos.x - oldX, this.pos.z - oldZ);
+    const stuck = hit && moved < 0.3 * dt + 0.002 && Math.abs(this.heading - oldH) < 0.2 * dt;
+    this.stuckT = stuck ? this.stuckT + dt : Math.max(0, this.stuckT - dt);
+    // only rivers need rescuing: elsewhere there's no current pinning you, so you can just back off
+    if (aboard && AREA.currentAt && this.stuckT > 0.6) this.startRecovery();
+  }
+
+  // Find the nearest spot where the hull sits clear, pointing up or down river,
+  // with open water just downstream so the current can carry you on. Then glide there.
+  startRecovery() {
+    const c = AREA.currentAt ? AREA.currentAt(this.pos.x, this.pos.z) : { x: 0, z: 0 };
+    const cl = Math.hypot(c.x, c.z);
+    const wrap = (a) => ((a - this.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    let aligned = this.heading;
+    if (cl > 0.05) {
+      const down = Math.atan2(c.x, c.z);
+      aligned = Math.abs(wrap(down)) < Math.abs(wrap(down + Math.PI)) ? down : down + Math.PI;
+    }
+    const x0 = this.pos.x, z0 = this.pos.z, h0 = this.heading;
+    const clearAt = (x, z, h) => {
+      this.pos.x = x;
+      this.pos.z = z;
+      this.heading = h;
+      return this.penetration() === 0;
+    };
+    // score clear spots: close by, but out in deep water rather than a side pocket
+    let target = null, bestScore = Infinity;
+    for (let r = 0.6; r <= 12; r += 0.6) {
+      if (target && r > bestScore + 4) break; // nothing further out can win
+      const n = Math.max(8, Math.round(r * 4));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r;
+        if (!clearAt(x, z, aligned)) continue;
+        if (cl > 0.05 && !clearAt(x + (c.x / cl) * 5, z + (c.z / cl) * 5, aligned)) continue;
+        const score = r - 2 * Math.min(2, AREA.waterDepthAt(x, z));
+        if (score < bestScore) {
+          bestScore = score;
+          target = { x, z, h: aligned };
+        }
+      }
+    }
+    this.pos.x = x0;
+    this.pos.z = z0;
+    this.heading = h0;
+    this.recoverTarget = target || { x: x0 + this.contact.x * 2, z: z0 + this.contact.z * 2, h: aligned };
+    this.recoverT = 4;
+    this.stuckT = 0;
+    this.drift.set(0, 0, 0);
+    this.speed = 0;
+    this.angVel = 0;
+    this.game.ui.toast('Hung up on the rocks. Swinging the bow round...', 'info', 1600);
+  }
+
+  // Ease toward the clear spot, swinging the bow round as we go. The hull is
+  // allowed to scrape over the rock edge while it works itself free.
+  recover(dt) {
+    const t = this.recoverTarget;
+    this.recoverT -= dt;
+    const dx = t.x - this.pos.x, dz = t.z - this.pos.z;
+    const d = Math.hypot(dx, dz);
+    const step = Math.min(d, 1.6 * dt);
+    if (d > 1e-4) {
+      this.pos.x += (dx / d) * step;
+      this.pos.z += (dz / d) * step;
+    }
+    const dh = ((t.h - this.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    this.heading += Math.max(-1.0 * dt, Math.min(1.0 * dt, dh));
+    this.speed = 0;
+    if (d < 0.05 && Math.abs(dh) < 0.03) this.recoverT = 0;
   }
 
   driveOars(dt, throttle, turn) {

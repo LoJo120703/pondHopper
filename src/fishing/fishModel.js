@@ -9,6 +9,9 @@ const SHAPES = {
   bass: { w: 0.16, h: 0.25, headZ: 0.25, tail: 0.32, dorsal: 0.18, bigMouth: true },
   catfish: { w: 0.17, h: 0.17, headZ: 0.3, tail: 0.28, dorsal: 0.14, whiskers: true, flatHead: true },
   koi: { w: 0.15, h: 0.22, headZ: 0.26, tail: 0.34, dorsal: 0.12, longFins: true },
+  trout: { w: 0.13, h: 0.2, headZ: 0.27, tail: 0.3, dorsal: 0.15, adipose: true },
+  pike: { w: 0.11, h: 0.15, headZ: 0.3, tail: 0.28, dorsal: 0.13, bigMouth: true },
+  sturgeon: { w: 0.12, h: 0.13, headZ: 0.3, tail: 0.36, dorsal: 0.1, whiskers: true, flatHead: true },
 };
 
 function bodyColor(sp, x, y, z, out) {
@@ -36,6 +39,39 @@ function bodyColor(sp, x, y, z, out) {
       break;
     case 'speckle':
       if (valueNoise(x * 45 + 9, z * 45 + y * 30) > 0.75) out.lerp(accent, 0.6);
+      break;
+    case 'trout-spots':
+    case 'pale-spots':
+      if (valueNoise(x * 40 + 5, z * 40 + y * 26) > 0.74 && ny > -0.25) out.lerp(accent, 0.85);
+      break;
+    case 'pike-spots':
+      if (valueNoise(x * 18, z * 55 + y * 9) > 0.7 && ny > -0.35) out.lerp(accent, 0.75);
+      break;
+    case 'rainbow':
+      if (Math.abs(ny - 0.02) < 0.16) out.lerp(new THREE.Color(c.spot2 || '#e86a8a'), 0.7);
+      if (valueNoise(x * 50 + 2, z * 50 + y * 30) > 0.8 && ny > -0.15) out.lerp(accent, 0.8);
+      break;
+    case 'brown':
+      if (valueNoise(x * 34 + 1, z * 34 + y * 22) > 0.74 && ny > -0.35) out.lerp(accent, 0.8);
+      else if (valueNoise(x * 30 + 40, z * 30 + y * 18) > 0.84 && ny > -0.2 && ny < 0.35) out.lerp(new THREE.Color(c.spot2 || '#d9442e'), 0.85);
+      break;
+    case 'brook':
+      // wormy markings on the back, red dots on the flanks
+      if (ny > 0.25 && Math.abs(Math.sin(z * 34 + Math.sin(x * 30) * 2.2)) < 0.3) out.lerp(accent, 0.7);
+      else if (ny > -0.3 && valueNoise(x * 36 + 9, z * 36 + y * 20) > 0.82) out.lerp(new THREE.Color(c.spot2 || '#e2503a'), 0.85);
+      break;
+    case 'golden':
+      if (Math.abs(ny - 0.0) < 0.12) out.lerp(new THREE.Color(c.spot2 || '#e2503a'), 0.8);
+      if (ny > -0.2 && Math.sin(z * 22) > 0.6) out.lerp(accent, 0.35);
+      break;
+    case 'chain':
+      if (ny > -0.3 && Math.abs(Math.sin(z * 30) * Math.sin(ny * 9 + x * 6)) < 0.18) out.lerp(accent, 0.7);
+      break;
+    case 'tiger':
+      if (ny > -0.35 && Math.sin(z * 24 + Math.sin(ny * 6) * 1.6) > 0.35) out.lerp(accent, 0.75);
+      break;
+    case 'scutes':
+      if ((Math.abs(ny - 0.55) < 0.08 || Math.abs(ny + 0.05) < 0.06) && Math.sin(z * 40) > 0) out.lerp(accent, 0.8);
       break;
     case 'koi': {
       const n = valueNoise(z * 7 + 2, y * 5 + x * 3);
@@ -107,6 +143,12 @@ export function createFishMesh(sp) {
   const anal = new THREE.Mesh(finShape([[-0.05, 0], [-0.15, -dh * 0.45], [-0.3, -dh * 0.3], [-0.3, 0]]), finMat);
   anal.position.y = -shape.h * 0.7;
   root.add(anal);
+  if (shape.adipose) {
+    // the little fleshy fin trout carry near the tail
+    const adi = new THREE.Mesh(finShape([[-0.26, 0], [-0.3, dh * 0.32], [-0.36, 0]]), finMat);
+    adi.position.y = shape.h * 0.55;
+    root.add(adi);
+  }
 
   // pectoral fins that flap
   const pecs = [];

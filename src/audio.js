@@ -287,6 +287,10 @@ export class AudioEngine {
     if (surface === 'wood') {
       this.tone({ t, freq: 150 + Math.random() * 30, to: 90, dur: 0.07, peak: 0.12, type: 'triangle' });
       this.noiseBurst({ t, dur: 0.04, freq: 700, q: 2, peak: 0.05 });
+    } else if (surface === 'water') {
+      // sloshing through the shallows
+      this.noiseBurst({ t, dur: 0.22, freq: 900 + Math.random() * 300, sweepTo: 400, q: 0.8, peak: 0.07 });
+      this.tone({ t, freq: 260 + Math.random() * 60, to: 120, dur: 0.08, peak: 0.05 });
     } else {
       this.noiseBurst({ t, dur: 0.08, freq: 1800 + Math.random() * 600, q: 0.6, peak: 0.035 });
     }
@@ -307,6 +311,33 @@ export class AudioEngine {
   }
 
   // ---- outboard engine: a continuous drone driven every frame while aboard ----
+  // Steady rush of running water (rivers). level 0..1 sets how loud it is.
+  setRiver(level) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    if (!this.river) {
+      const mk = (freq, q, type) => {
+        const src = ctx.createBufferSource();
+        src.buffer = this.noise;
+        src.loop = true;
+        const f = ctx.createBiquadFilter();
+        f.type = type;
+        f.frequency.value = freq;
+        f.Q.value = q;
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        src.connect(f).connect(g).connect(this.ambBus);
+        src.start();
+        return g;
+      };
+      // a low rumble plus a hissing top end
+      this.river = { low: mk(420, 0.6, 'lowpass'), high: mk(2600, 0.5, 'bandpass') };
+    }
+    const now = ctx.currentTime;
+    this.river.low.gain.setTargetAtTime(0.05 + level * 0.22, now, 0.6);
+    this.river.high.gain.setTargetAtTime(0.012 + level * 0.06, now, 0.6);
+  }
+
   setEngine(rpm, load, hp) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const ctx = this.ctx;

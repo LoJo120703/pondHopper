@@ -140,7 +140,7 @@ export class Player {
       const stepIdx = Math.floor(this.walkPhase / Math.PI);
       if (stepIdx !== this.lastStep) {
         this.lastStep = stepIdx;
-        this.game.audio.footstep(AREA.onDeck(this.pos.x, this.pos.z) ? 'wood' : 'grass');
+        this.game.audio.footstep(AREA.onDeck(this.pos.x, this.pos.z) ? 'wood' : AREA.wading?.(this.pos.x, this.pos.z) ? 'water' : 'grass');
       }
     } else {
       p.lLegX = p.rLegX = 0;

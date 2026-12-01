@@ -27,8 +27,9 @@ npm run build      # production build in dist/
 | Left click | Hook the fish when the bobber dunks. Clicking during nibbles spooks it |
 | Scroll ↓ / ↑ | Hit the reel notes: teal = scroll down, orange = scroll up (give line). Keep scrolling down through **hold** notes; hit **double** notes twice, fast |
 | `Q` / `E` (or `← →`, right-drag) | Look left / right |
+| `R` | Drop / lift the anchor (Bramble River) |
 | Scroll (when not reeling) | Zoom |
-| `F` | Talk to the shopkeeper (Gil / Bea), board the boat, step onto the dock |
+| `F` | Talk to the shopkeeper (Gil / Bea / Wren), board the boat, step onto the dock, wade in at a gravel bar |
 | `I` | Tackle box: swap any rod, reel, line, lure or engine you own, anywhere (not while the line is out) |
 | `Tab` / `M` / `Esc` | Fish log / world map (after buying the boat) / menu |
 | `Ctrl + Shift + D` | Toggle dev mode (password prompt) |
@@ -57,7 +58,18 @@ npm run build      # production build in dist/
     blows up on the surface, so click (or keep scrolling) to set the hook. Bass, pike and pickerel love it. If you work it back into the shallows, it reels in.
   - **New note types:** *hold* notes (keep scrolling down until the bar ends) and *double* notes (two quick ticks). Each species
     has its own fight personality.
-- River, Coast and Ocean are still placeholders on the map that show their unlock requirements.
+- **Bramble River:** to unlock it you need a Jon Boat (or bigger), a $3,000 permit, and **6 of the 10 Lake Mirren species** in your fish log.
+  You start at **Wren's mill**, which has a water wheel, a covered bridge downstream, and **Wren's Fly Shop** inside.
+  - **The current pushes back.** With the throttle off, the river carries your boat downstream. Press `R` to drop the anchor
+    (touching the throttle lifts it again). Bigger engines make the rapids easier.
+  - **Floats drift.** Anything you cast drifts with the current, so cast upstream and let it come down to the fish.
+  - **Wading:** motor up to a gravel bar and press `F` to **wade in**. There are three: the Gravel Bar, the Middle Riffle below
+    the rapids, and the Canyon Pool under the waterfall. The boat anchors itself and waits. Some trout only bite while you're wading.
+  - **Fly fishing:** fly rods and flies come from Wren. A fly only works on a fly rod (the game ties one on for you when you swap).
+    To cast, click on the beat to **false cast** (up to 3 for full distance), then stop clicking to shoot the line. A click off the beat throws a tailing loop that lands short.
+  - **Nine species,** including brook and golden trout that only take flies, flathead catfish at night, browns at sunset,
+    and **Old Speckle**, a giant brown trout that only rises to a dry fly in the canyon pool at dusk.
+- Coast and Ocean are still placeholders on the map that show their unlock requirements.
 - Progress saves to `localStorage`. You can reset it from the menu.
 
 ## Project layout
@@ -91,6 +103,7 @@ The knobs are `FIGHT`, `GEAR_GRIP`, `SURGE` and per-species `fight` mods in `src
 
 ### Debug hooks (dev console)
 
+Add `?sandbox` to the URL to play on a separate save slot, so testing never touches real progress.
 `__game.step(seconds)` advances the simulation, `__game.debugView(px,py,pz, tx,ty,tz)` renders from any angle,
 `__game.dayT = 0.8` jumps to night, and `__game.save.data.money = 1000` gives test money (or use dev mode).
 

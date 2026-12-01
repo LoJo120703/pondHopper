@@ -1,4 +1,4 @@
-// World map destinations. Only the pond is playable in this build; the rest are
+// World map destinations. Areas without `playable` are
 // placeholders that show their requirements so progression reads clearly.
 // x/y are positions on the 1000x620 map illustration.
 
@@ -14,8 +14,10 @@ export const AREAS = [
     fish: 10,
   },
   {
-    id: 'river', name: 'Bramble River', x: 560, y: 505, fee: 3000, boat: 'boat_jon',
-    desc: 'Fast water and cold pools. Trout rise at sunset.',
+    id: 'river', name: 'Bramble River', x: 560, y: 505, fee: 3000, boat: 'boat_jon', playable: true,
+    // also need to have properly fished the lake
+    needs: { area: 'lake', species: 6 },
+    desc: "Fast water and cold pools. Motor upriver from Wren's mill against the current, then wade the gravel bars where trout rise at sunset.",
     fish: 9,
   },
   {

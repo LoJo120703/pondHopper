@@ -135,7 +135,58 @@ export const LAKE_FISH = [
   },
 ];
 
-export const FISH_BY_ID = Object.fromEntries([...POND_FISH, ...LAKE_FISH].map((f) => [f.id, f]));
+// Bramble River. Fish fight the current as well as you, so the fights run hotter.
+// flyOnly = only takes a fly; wade = only reachable while wading; dusk/nightly = time bonuses.
+const RIVER_FIGHT = { bpmAdd: 14, staminaMul: 1.3, missMul: 1.5, runAdd: 0.06 };
+export const RIVER_FISH = [
+  {
+    id: 'creekchub', name: 'Creek Chub', rarity: 'common', value: 20, lbs: [0.2, 1.2], size: 0.42, shape: 'perch',
+    colors: { back: '#5a6a4a', side: '#c9ccb4', belly: '#f2eee0', fin: '#a89a70', accent: '#2f3a2a' }, pattern: 'stripe',
+    blurb: 'Bold little minnow with a black racing stripe. Eats anything that drifts by.', fight: { ...RIVER_FIGHT },
+  },
+  {
+    id: 'fallfish', name: 'Fallfish', rarity: 'common', value: 24, lbs: [0.5, 2.5], size: 0.55, shape: 'perch',
+    colors: { back: '#5a6a72', side: '#d6dde0', belly: '#f6f6f2', fin: '#9aa4a8', accent: '#3a4448' }, pattern: 'none',
+    blurb: 'The biggest minnow in the river, and it knows it. Builds pebble nests in the shallows.', fight: { ...RIVER_FIGHT, doubles: 0.2 },
+  },
+  {
+    id: 'rainbow', name: 'Rainbow Trout', rarity: 'common', value: 34, lbs: [0.8, 4], size: 0.62, shape: 'trout',
+    colors: { back: '#5a7a4a', side: '#d8dcc8', belly: '#f4f1e8', fin: '#b0a080', accent: '#2a2f22', spot2: '#e2708a' }, pattern: 'rainbow',
+    blurb: 'Pink-striped acrobat. Loves the oxygen at the head of a riffle and jumps like a firework.', fight: { ...RIVER_FIGHT, doubles: 0.3, runAdd: 0.14 },
+  },
+  {
+    id: 'brooktrout', name: 'Brook Trout', rarity: 'uncommon', value: 64, lbs: [0.5, 3], size: 0.55, shape: 'trout', flyOnly: true, wade: true,
+    colors: { back: '#3d5a3a', side: '#7a8a5a', belly: '#f08a3a', fin: '#e2703a', accent: '#c9c78a', spot2: '#e2503a' }, pattern: 'brook',
+    blurb: 'Wears every colour of an autumn leaf. Only bothers with flies, and only in cold, clean water.', fight: { ...RIVER_FIGHT, doubles: 0.35 },
+  },
+  {
+    id: 'redeye', name: 'Redeye Bass', rarity: 'uncommon', value: 56, lbs: [0.5, 3], size: 0.55, shape: 'bass',
+    colors: { back: '#5a5a2a', side: '#a8944a', belly: '#efe6c4', fin: '#c0603a', accent: '#3a3a1a' }, pattern: 'bars-faint', ear: '#c0392b',
+    blurb: 'A scrappy river bass with ruby eyes. Lurks behind boulders in the deep runs.', fight: { ...RIVER_FIGHT, doubles: 0.3, runAdd: 0.1 },
+  },
+  {
+    id: 'flathead', name: 'Flathead Catfish', rarity: 'rare', value: 115, lbs: [5, 40], size: 1.1, shape: 'catfish', nightly: true,
+    colors: { back: '#6b5a30', side: '#a8904a', belly: '#efe6c8', fin: '#5a4a28', accent: '#3a2e18' }, pattern: 'spots',
+    blurb: 'A whiskered bulldozer that patrols the deep runs after dark.', fight: { ...RIVER_FIGHT, holds: 0.45, staminaMul: 1.45 },
+  },
+  {
+    id: 'browntrout', name: 'Brown Trout', rarity: 'rare', value: 135, lbs: [2, 12], size: 0.85, shape: 'trout', dusk: true,
+    colors: { back: '#5a4a2a', side: '#c9a85a', belly: '#f2e2b0', fin: '#a8804a', accent: '#2a2016', spot2: '#d9442e' }, pattern: 'brown',
+    blurb: 'Wary, buttery and clever. Comes out from the undercut banks when the light goes gold.', fight: { ...RIVER_FIGHT, runAdd: 0.16, holds: 0.25 },
+  },
+  {
+    id: 'goldentrout', name: 'Golden Trout', rarity: 'epic', value: 330, lbs: [1, 5], size: 0.65, shape: 'trout', flyOnly: true, wade: true,
+    colors: { back: '#5a7a3a', side: '#f2c94a', belly: '#f2703a', fin: '#f29a4a', accent: '#3a5a2a', spot2: '#e2402e' }, pattern: 'golden',
+    blurb: 'Looks painted by hand. Lives only in the cold canyon pool, and only takes a fly.', fight: { ...RIVER_FIGHT, doubles: 0.45, missMul: 1.8 },
+  },
+  {
+    id: 'oldspeckle', name: 'Old Speckle', rarity: 'legendary', value: 1800, lbs: [18, 32], size: 1.55, shape: 'trout', flyOnly: true, wade: true,
+    colors: { back: '#3f3420', side: '#b8904a', belly: '#efd9a0', fin: '#8a6a3a', accent: '#1d160c', spot2: '#d9442e' }, pattern: 'brown',
+    blurb: "River legend. Wren's grandad named him, and he has refused every fly but a dry one at dusk.", fight: { ...RIVER_FIGHT, holds: 0.45, doubles: 0.35, missMul: 1.75, staminaMul: 1.5 },
+  },
+];
+
+export const FISH_BY_ID = Object.fromEntries([...POND_FISH, ...LAKE_FISH, ...RIVER_FISH].map((f) => [f.id, f]));
 
 // out = metres from shore at the bobber. hotspot adds a rare-leaning boost.
 export function pickFish(out, lure, hotspot, night = false, rng = Math.random) {

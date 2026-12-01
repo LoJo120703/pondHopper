@@ -8,7 +8,24 @@ const BODY = {
   bass: { rx: 50, ry: 23 },
   catfish: { rx: 52, ry: 17 },
   koi: { rx: 48, ry: 20 },
+  trout: { rx: 50, ry: 18 },
+  pike: { rx: 56, ry: 14 },
+  sturgeon: { rx: 56, ry: 14 },
 };
+
+// little deterministic dot scatter used by several patterns
+function dots(sp, b, cx, cy, n, r, color, { yMin = -0.7, ySpan = 1.1, seed = 0 } = {}) {
+  let out = '';
+  let s = sp.id.length * 7 + seed;
+  for (let i = 0; i < n; i++) {
+    s = (s * 9301 + 49297) % 233280;
+    const x = cx - b.rx * 0.75 + (s / 233280) * b.rx * 1.35;
+    s = (s * 9301 + 49297) % 233280;
+    const y = cy + b.ry * yMin + (s / 233280) * b.ry * ySpan;
+    out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${color}" opacity="0.8"/>`;
+  }
+  return out;
+}
 
 export function fishSVG(sp, { silhouette = false, size = 120 } = {}) {
   const id = `f${uid++}`;
@@ -50,6 +67,31 @@ export function fishSVG(sp, { silhouette = false, size = 120 } = {}) {
       }
       break;
     }
+    case 'trout-spots':
+    case 'pale-spots':
+    case 'pike-spots':
+      pattern = dots(sp, b, cx, cy, 18, sp.pattern === 'pike-spots' ? 2.6 : 2, c.accent, { ySpan: 1.0 });
+      break;
+    case 'rainbow':
+      pattern = `<path d="M ${cx - b.rx} ${cy + 1} Q ${cx} ${cy - 3} ${cx + b.rx - 10} ${cy}" stroke="${c.spot2 || '#e86a8a'}" stroke-width="${b.ry * 0.55}" fill="none" opacity="0.75" stroke-linecap="round"/>` + dots(sp, b, cx, cy, 20, 1.6, c.accent, { yMin: -0.8, ySpan: 1.0 });
+      break;
+    case 'brown':
+      pattern = dots(sp, b, cx, cy, 14, 2.6, c.accent) + dots(sp, b, cx, cy, 7, 2.2, c.spot2 || '#d9442e', { yMin: -0.3, ySpan: 0.6, seed: 31 });
+      break;
+    case 'brook':
+      pattern = `<path d="M ${cx - 36} ${cy - b.ry * 0.6} q 6 -5 12 0 t 12 0 t 12 0 t 12 0 t 12 0" stroke="${c.accent}" stroke-width="3" fill="none" opacity="0.7"/>` + dots(sp, b, cx, cy, 8, 2.2, c.spot2 || '#e2503a', { yMin: -0.2, ySpan: 0.6, seed: 13 });
+      break;
+    case 'golden':
+      pattern = `<path d="M ${cx - b.rx} ${cy + 1} Q ${cx} ${cy - 3} ${cx + b.rx - 10} ${cy}" stroke="${c.spot2 || '#e2503a'}" stroke-width="${b.ry * 0.45}" fill="none" opacity="0.8" stroke-linecap="round"/>`;
+      for (let i = 0; i < 6; i++) pattern += `<ellipse cx="${cx - 30 + i * 12}" cy="${cy}" rx="3.5" ry="${b.ry * 0.5}" fill="${c.accent}" opacity="0.35"/>`;
+      break;
+    case 'chain':
+    case 'tiger':
+      for (let i = 0; i < 8; i++) pattern += `<path d="M ${cx - 40 + i * 11} ${cy - b.ry} q 5 ${b.ry * 0.6} 0 ${b.ry * 1.3}" stroke="${c.accent}" stroke-width="${sp.pattern === 'tiger' ? 4 : 2.5}" fill="none" opacity="0.65"/>`;
+      break;
+    case 'scutes':
+      for (let i = 0; i < 9; i++) pattern += `<path d="M ${cx - 40 + i * 10} ${cy - b.ry * 0.55} l 3 -3 l 3 3 l -3 3 Z" fill="${c.accent}" opacity="0.85"/>`;
+      break;
     case 'koi':
       pattern = `<ellipse cx="${cx - 14}" cy="${cy - 6}" rx="16" ry="11" fill="${c.back}"/><ellipse cx="${cx + 18}" cy="${cy - 2}" rx="11" ry="9" fill="${c.back}"/><circle cx="${cx + 4}" cy="${cy - 10}" r="5" fill="${c.accent}"/>`;
       break;

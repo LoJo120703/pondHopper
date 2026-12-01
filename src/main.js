@@ -22,7 +22,9 @@ import { Panels } from './ui/panels.js';
 import { Tutorial } from './ui/tutorial.js';
 import { applyUiScale } from './ui/scale.js';
 import { GEAR, GEAR_BY_ID, bestEngineFor, motorSpeed } from './data/gear.js';
-import { FISH_BY_ID } from './data/fish.js';
+import { FISH_BY_ID, POND_FISH, LAKE_FISH, RIVER_FISH } from './data/fish.js';
+
+const AREA_FISH = { pond: POND_FISH, lake: LAKE_FISH, river: RIVER_FISH };
 import { AREA_BY_ID } from './data/areas.js';
 import { DAY_LENGTH, isNight } from './world/daycycle.js';
 
@@ -258,6 +260,7 @@ class Game {
     } else {
       s.owned.push(item.id);
       s.equipped[slot] = item.id;
+      if (slot === 'rod' || slot === 'lure') this.matchTackle(slot);
       this.applyGear();
       this.ui.toast(`Equipped the ${item.name}!`, 'good', 2000);
     }
@@ -275,10 +278,26 @@ class Game {
 
   equip(slot, item) {
     this.save.data.equipped[slot] = item.id;
+    if (slot === 'rod' || slot === 'lure') this.matchTackle(slot);
     this.save.write();
     if (slot === 'engine') this.refreshBoat();
     else this.applyGear();
     this.audio.ui('tap');
+  }
+
+  // Flies only work on fly rods (and the other way round). After a swap, tie on
+  // the best matching lure you own, or pick up a matching rod.
+  matchTackle(changed) {
+    const s = this.save.data;
+    const rod = GEAR_BY_ID[s.equipped.rod], lure = GEAR_BY_ID[s.equipped.lure];
+    if (!!rod.fly === !!lure.fly) return;
+    const fixSlot = changed === 'rod' ? 'lure' : 'rod';
+    const want = changed === 'rod' ? !!rod.fly : !!lure.fly;
+    const pick = GEAR[fixSlot].filter((g) => s.owned.includes(g.id) && !!g.fly === want).sort((a, b) => b.price - a.price)[0];
+    if (pick) {
+      s.equipped[fixSlot] = pick.id;
+      setTimeout(() => this.ui.toast(fixSlot === 'lure' ? `Tied on your ${pick.name}` : `Switched to your ${pick.name}`, 'info', 2200), 150);
+    }
   }
 
   onBoatBought(item) {
@@ -303,7 +322,7 @@ class Game {
       if (!this.player.mode || this.player.mode === 'foot') this.boat.moor();
       this.world.water.addRipple(this.boat.pos.x, this.boat.pos.z, 1.5);
       this.world.particles.splash(this.boat.pos.x, this.boat.pos.z, 1);
-      setTimeout(() => this.ui.toast(`Your ${item.name} is tied up at the marina dock!`, 'gold', 3500), 300);
+      setTimeout(() => this.ui.toast(`Your ${item.name} is tied up at the dock!`, 'gold', 3500), 300);
     } else {
       setTimeout(() => this.ui.toast(`The ${item.name} will be waiting at the lake marina!`, 'gold', 3800), 300);
       setTimeout(() => this.ui.toast('Open the map (M) to get a permit for Lake Mirren', 'info', 3800), 1700);
@@ -326,8 +345,18 @@ class Game {
     if (!a || a.fee == null) return { ok: false, reason: 'secret' };
     if (!PLAYABLE_AREAS[id]) return { ok: false, reason: 'soon' };
     if (a.boat && !s.boats.includes(a.boat)) return { ok: false, reason: 'boat' };
+    if (a.needs) {
+      const have = this.speciesCaught(a.needs.area);
+      if (have < a.needs.species) return { ok: false, reason: 'species', have, need: a.needs.species };
+    }
     if (s.money < a.fee) return { ok: false, reason: 'money' };
     return { ok: true };
+  }
+
+  // how many species from an area are in the fish log
+  speciesCaught(areaId) {
+    const log = this.save.data.log;
+    return (AREA_FISH[areaId] || []).filter((f) => log[f.id]).length;
   }
 
   unlockArea(id) {
@@ -369,10 +398,10 @@ class Game {
 
   onBoarded() {
     this.cam.mode = 'boat';
-    this.ui.setHint(this.boat.kind === 'motor' ? 'motor' : 'boat');
+    this.ui.setHint(this.boat.kind === 'motor' ? (AREA.currentAt ? 'river' : 'motor') : 'boat');
     if (this.boat.kind === 'motor') {
       this.audio.engineStart();
-      this.ui.toast(`W throttle · S reverse · A/D steer · ${this.boat.engineHP} HP`, 'info', 3000);
+      this.ui.toast(`W throttle · S reverse · A/D steer · ${this.boat.engineHP} HP${AREA.currentAt ? ' · R anchor' : ''}`, 'info', 3000);
     } else this.ui.toast('W/S to row, A/D to turn. Stop rowing to cast!', 'info', 3000);
   }
 
@@ -411,6 +440,9 @@ class Game {
       } else if (AREA.id === 'lake') {
         setTimeout(() => this.ui.toast('Welcome to Lake Mirren! Bea\'s Marina sells engines and lake gear.', 'info', 4500), 1200);
         setTimeout(() => this.ui.toast('Each part of the lake has its own fish. Watch the zone name up top!', 'info', 4500), 4000);
+      } else if (AREA.id === 'river') {
+        setTimeout(() => this.ui.toast("Welcome to Bramble River! Wren's Fly Shop is in the old mill.", 'info', 4500), 1200);
+        setTimeout(() => this.ui.toast('Motor upriver against the current and wade the gravel bars (F) for trout.', 'info', 5000), 4200);
       }
       this.save.write();
     } else if (arrived) {
@@ -457,21 +489,42 @@ class Game {
         if (Math.hypot(player.pos.x - spot.x, player.pos.z - spot.z) < 2.3) {
           prompt = AREA.shop.prompt;
           action = () => panels.show('shop');
-        } else if (boat.owned && AREA.onDeck(player.pos.x, player.pos.z) && Math.hypot(player.pos.x - boat.pos.x, player.pos.z - boat.pos.z) < 3.2) {
+        } else if (boat.owned && (AREA.onDeck(player.pos.x, player.pos.z) || AREA.wadeLanding) && Math.hypot(player.pos.x - boat.pos.x, player.pos.z - boat.pos.z) < (AREA.onDeck(player.pos.x, player.pos.z) ? 3.2 : 3.8)) {
           prompt = `Hop in the ${this.boatItem()?.name || 'boat'}`;
           action = () => player.boardBoat(boat);
         }
       } else if (player.mode === 'boat' && boat.speedAbs < 1.2) {
         const near = nearestDeckPoint(boat.pos.x, boat.pos.z);
+        const wade = !(near.dist < 2.6) && AREA.wadeLanding?.(boat.pos.x, boat.pos.z);
         if (near.dist < 2.6) {
           prompt = 'Step onto the dock';
           action = () => {
             boat.speed = 0;
             boat.throttle = 0;
+            boat.setAnchor(false);
             player.leaveBoat(near.point);
+          };
+        } else if (wade) {
+          prompt = `Wade in: ${wade.spot.name}`;
+          action = () => {
+            boat.speed = 0;
+            boat.throttle = 0;
+            // the boat stays put while you're out wading
+            boat.setAnchor(true);
+            player.leaveBoat(new THREE.Vector3(wade.x, AREA.groundY(wade.x, wade.z), wade.z));
+            this.audio.splash(0.5);
+            this.world.particles.splash(wade.x, wade.z, 0.5);
+            this.world.water.addRipple(wade.x, wade.z, 1);
           };
         }
       }
+    }
+    // drop or lift the anchor in the current
+    if (player.mode === 'boat' && boat.kind === 'motor' && AREA.currentAt && input.hit('KeyR')) {
+      boat.setAnchor(!boat.anchored);
+      this.audio.splash(boat.anchored ? 0.45 : 0.25);
+      this.world.water.addRipple(boat.pos.x, boat.pos.z, 0.8);
+      ui.toast(boat.anchored ? 'Anchor down. Holding against the current.' : 'Anchor up. The river has you!', 'info', 1800);
     }
     ui.setPrompt(prompt);
     if (action && input.hit('KeyF')) action();
@@ -523,6 +576,22 @@ class Game {
     const free = !this.panels.open && fishing.state === 'idle';
     const inBoat = player.mode === 'boat';
     const drive = inBoat && free ? { throttle: input.axis('KeyS', 'KeyW'), turn: input.axis('KeyA', 'KeyD') } : inBoat ? { throttle: 0, turn: 0 } : null;
+    // touching the throttle hauls the anchor up
+    if (boat.anchored && drive && drive.throttle !== 0) {
+      boat.setAnchor(false);
+      this.ui.toast('Anchor up', 'info', 1200);
+    }
+    // wading: little rings around your legs as you move
+    if (player.mode === 'foot' && AREA.wading?.(player.pos.x, player.pos.z)) {
+      this._wadeT = (this._wadeT ?? 0) - dt;
+      if (this._wadeT <= 0 && player.speed > 0.3) {
+        this._wadeT = 0.3;
+        this.world.water.addRipple(player.pos.x, player.pos.z, 0.45);
+      } else if (this._wadeT <= -1.6) {
+        this._wadeT = 0;
+        this.world.water.addRipple(player.pos.x, player.pos.z, 0.25);
+      }
+    }
     boat.update(dt, t, drive);
     player.update(dt, t, input, cam.yaw, free && player.mode === 'foot');
     // in the boat the angler faces the bow unless fishing re-aims this frame
@@ -530,7 +599,7 @@ class Game {
     fishing.update(dt, t);
     this.tutorial.update(dt);
 
-    const hintMode = fishing.state === 'reeling' ? 'reel' : ['waiting', 'nibble', 'bite'].includes(fishing.state) ? (fishing.topwater ? 'topwater' : 'wait') : inBoat ? (boat.kind === 'motor' ? 'motor' : 'boat') : 'foot';
+    const hintMode = fishing.state === 'reeling' ? 'reel' : fishing.state === 'charging' && fishing.flyCast ? 'flycast' : ['waiting', 'nibble', 'bite'].includes(fishing.state) ? (fishing.topwater ? 'topwater' : 'wait') : inBoat ? (boat.kind === 'motor' ? (AREA.currentAt ? 'river' : 'motor') : 'boat') : 'foot';
     if (hintMode !== this._hint) {
       this._hint = hintMode;
       this.ui.setHint(hintMode);

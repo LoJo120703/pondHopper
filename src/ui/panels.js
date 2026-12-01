@@ -1,10 +1,10 @@
 import { GEAR, SLOTS, GEAR_BY_ID, gearStat } from '../data/gear.js';
-import { POND_FISH, LAKE_FISH, RARITIES } from '../data/fish.js';
+import { POND_FISH, LAKE_FISH, RIVER_FISH, RARITIES } from '../data/fish.js';
 import { AREAS, AREA_BY_ID } from '../data/areas.js';
 import { AREA } from '../world/area.js';
 import { gearSVG, fishSVG, coinSVG, stars } from './icons.js';
 
-const AREA_FISH = { pond: POND_FISH, lake: LAKE_FISH };
+const AREA_FISH = { pond: POND_FISH, lake: LAKE_FISH, river: RIVER_FISH };
 
 function el(html) {
   const t = document.createElement('template');
@@ -105,14 +105,16 @@ export class Panels {
     const list = body.querySelector('.items');
     const slot = this.shopTab;
     const isBoat = slot === 'boat';
+    // a shop can also carry another shop's stock for some slots (Wren keeps Bea's boats and motors)
+    const stocked = (item) => item.shop === AREA.shop.id || keeper.alsoSells?.[slot] === item.shop;
     const equippedItem = isBoat ? null : GEAR_BY_ID[s.equipped[slot]];
     // the motor boat you own decides which engines fit
     const motorBoat = GEAR.boat.filter((b) => b.kind === 'motor' && s.boats.includes(b.id)).sort((a, b) => b.maxHP - a.maxHP)[0];
     // this shop's stock, plus anything you own from elsewhere so you can swap gear here
     // (boats: whatever this shop sells plus the ones you own; rowboats never leave the pond)
     const items = GEAR[slot].filter((item) => isBoat
-      ? (item.shop === AREA.shop.id || s.boats.includes(item.id)) && !(AREA.boatKind === 'motor' && item.kind === 'row')
-      : item.shop === AREA.shop.id || s.owned.includes(item.id));
+      ? (stocked(item) || s.boats.includes(item.id)) && !(AREA.boatKind === 'motor' && item.kind === 'row')
+      : stocked(item) || s.owned.includes(item.id));
     const atDock = g.boatItem();
     items.forEach((item) => {
       const owned = isBoat ? s.boats.includes(item.id) : s.owned.includes(item.id) || (slot === 'engine' && item.stock && !!motorBoat);
@@ -134,7 +136,7 @@ export class Panels {
       const card = el(`<div class="item ${item.comingSoon ? 'soon' : ''} ${equipped ? 'is-eq' : ''}">
         <div class="item-icon" style="--c:${item.color}">${gearSVG(slot, item.color, 54)}</div>
         <div class="item-info">
-          <h3>${item.name} ${owned && !equipped && !isBoat ? '<span class="tag">owned</span>' : ''}${item.shop !== AREA.shop.id ? `<span class="tag">from ${SHOPKEEPERS[item.shop].short}</span>` : ''}</h3>
+          <h3>${item.name} ${owned && !equipped && !isBoat ? '<span class="tag">owned</span>' : ''}${!stocked(item) ? `<span class="tag">from ${SHOPKEEPERS[item.shop].short}</span>` : ''}</h3>
           <p>${item.desc}</p>
           ${stat ? `<div class="stat"><small>${stat.label}</small><div class="statbar"><i style="width:${Math.min(100, stat.n * 100)}%"></i></div><b class="${better ? 'up' : ''}">${stat.value}${better ? ' ▲' : ''}</b></div>` : ''}
         </div>
@@ -254,7 +256,7 @@ export class Panels {
       else if (a.secret) action = '<button class="buy" disabled>???</button>';
       else if (!a.playable) action = '<button class="buy" disabled>Coming in a future update</button>';
       else if (status.ok) action = `<button class="buy" data-act="unlock">Buy permit · $${a.fee.toLocaleString()}</button>`;
-      else action = `<button class="buy" disabled>${status.reason === 'boat' ? `Needs a ${boat.name}` : `Need $${(a.fee - s.money).toLocaleString()} more`}</button>`;
+      else action = `<button class="buy" disabled>${status.reason === 'boat' ? `Needs a ${boat.name}` : status.reason === 'species' ? `Catch ${status.need - status.have} more ${AREA_BY_ID[a.needs.area].name} species` : `Need $${(a.fee - s.money).toLocaleString()} more`}</button>`;
       side.innerHTML = `
         <div class="area-badge ${unlocked ? 'open' : 'locked'}">${unlocked ? 'UNLOCKED' : 'LOCKED'}</div>
         <h2>${a.name}</h2>
@@ -265,6 +267,11 @@ export class Panels {
           <h4>To unlock</h4>
           <div class="req ${canAfford ? 'ok' : ''}">${coinSVG}<span>Travel permit</span><b>$${a.fee.toLocaleString()}</b></div>
           <div class="req ${hasBoat ? 'ok' : ''}">${gearSVG('boat', boat ? boat.color : '#999', 26)}<span>Needs a ${boat ? boat.name : 'boat'}</span><b>${hasBoat ? '✓' : '✕'}</b></div>
+          ${a.needs ? (() => {
+            const have = g.speciesCaught(a.needs.area);
+            const ok = have >= a.needs.species;
+            return `<div class="req ${ok ? 'ok' : ''}">${fishSVG(FISH_BY_AREA_ICON[a.needs.area], { size: 30 })}<span>Catch ${a.needs.species} ${AREA_BY_ID[a.needs.area].name} species</span><b>${Math.min(have, a.needs.species)}/${a.needs.species}</b></div>`;
+          })() : ''}
         </div>` : ''}
         ${action}`;
       const tb = side.querySelector('[data-act="travel"]');
@@ -384,6 +391,21 @@ function slider(k, label, v) {
   return `<label class="set"><span>${label}</span><input type="range" min="0" max="1" step="0.01" value="${v}" data-k="${k}"></label>`;
 }
 
+// a representative fish for each area's requirement icon
+const FISH_BY_AREA_ICON = { pond: POND_FISH[0], lake: LAKE_FISH[3], river: RIVER_FISH[2] };
+
+const RIVER_HINTS = {
+  creekchub: 'Everywhere in the slow water by the mill.',
+  fallfish: 'Mill pool, runs and the gravel bar.',
+  rainbow: 'Fast water: the riffles and the rapids.',
+  brooktrout: 'Takes only a fly. Wade the riffles and the canyon.',
+  redeye: 'Hides behind boulders in the deep runs.',
+  flathead: 'Deep runs and the mill pool after dark.',
+  browntrout: 'Runs and riffles, best at sunset.',
+  goldentrout: 'Only the canyon pool, and only on a fly while wading.',
+  oldspeckle: 'Wade the canyon pool at dusk with a dry fly.',
+};
+
 const LAKE_HINTS = {
   rockbass: 'Hangs around the rocks near camp.',
   cisco: 'Schools in open water.',
@@ -398,6 +420,7 @@ const LAKE_HINTS = {
 };
 
 function hintFor(f) {
+  if (RIVER_HINTS[f.id]) return RIVER_HINTS[f.id];
   if (LAKE_HINTS[f.id] && AREA_FISH.lake.includes(f)) return LAKE_HINTS[f.id];
   const r = f.rarity;
   if (r === 'common') return 'Bites almost anywhere close to the dock.';
@@ -433,6 +456,21 @@ function beaFace() {
   </svg>`;
 }
 
+function wrenFace() {
+  return `<svg viewBox="0 0 80 80" width="64" height="64" aria-hidden="true">
+    <path d="M18 40 Q14 66 26 70 L54 70 Q66 66 62 40 Z" fill="#8a4a2a" stroke="#4a3626" stroke-width="3"/>
+    <circle cx="40" cy="45" r="24" fill="#e8b48c" stroke="#4a3626" stroke-width="3"/>
+    <path d="M10 34 Q40 30 70 34 L66 40 L14 40 Z" fill="#6b7a4a" stroke="#4a3626" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M20 34 Q22 12 40 12 Q58 12 60 34 Z" fill="#6b7a4a" stroke="#4a3626" stroke-width="3"/>
+    <path d="M21 31 L59 31" stroke="#3a2a1a" stroke-width="4"/>
+    <path d="M52 24 l6 -6 m-3 3 l4 2" stroke="#e2574c" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="31" cy="47" r="3" fill="#1d1a18"/><circle cx="49" cy="47" r="3" fill="#1d1a18"/>
+    <ellipse cx="27" cy="55" rx="4" ry="2.5" fill="#e88a7a" opacity="0.7"/><ellipse cx="53" cy="55" rx="4" ry="2.5" fill="#e88a7a" opacity="0.7"/>
+    <g fill="#c9784a" opacity="0.6"><circle cx="33" cy="54" r="1"/><circle cx="36" cy="56" r="1"/><circle cx="44" cy="56" r="1"/><circle cx="47" cy="54" r="1"/></g>
+    <path d="M34 60 Q40 64 46 60" stroke="#4a3626" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  </svg>`;
+}
+
 const SHOPKEEPERS = {
   gil: { title: "Gil's Bait & Tackle", short: "Gil's", slots: ['rod', 'reel', 'line', 'lure', 'boat'], face: gilFace, lines: GIL_LINES },
   bea: {
@@ -448,6 +486,22 @@ const SHOPKEEPERS = {
       'Those red and green buoys mark the deep channel.',
       "Old Mirra's been sinking boats since before I had a license.",
       'Jerkbaits for the toothy ones. Trust me.',
+    ],
+  },
+  wren: {
+    title: "Wren's Fly Shop",
+    short: "Wren's",
+    slots: ['rod', 'reel', 'line', 'lure', 'boat', 'engine'],
+    alsoSells: { boat: 'bea', engine: 'bea' },
+    face: wrenFace,
+    lines: [
+      'Welcome to the mill! Grandad built that wheel.',
+      'Cast upstream and let your fly drift down to them.',
+      'False cast on the beat, then let it fly.',
+      'The goldens only live up in the canyon pool.',
+      'Old Speckle takes a dry fly at dusk, or nothing at all.',
+      'Throw the anchor (R) if the current gets pushy.',
+      'Flathead catfish own the deep runs at night.',
     ],
   },
 };

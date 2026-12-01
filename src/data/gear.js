@@ -11,6 +11,9 @@ export const GEAR = {
     { id: 'rod_carbon', shop: 'gil', name: 'Carbon Pro', price: 450, castRange: 34, color: '#c0392b', desc: 'Tournament grade. Old Whiskers territory.' },
     { id: 'rod_lakeglass', shop: 'bea', name: 'Lake Glass', price: 900, castRange: 40, color: '#3fa7d6', desc: 'Long and limber, built for big open water.' },
     { id: 'rod_titan', shop: 'bea', name: 'Titan Rod', price: 2200, castRange: 48, color: '#6c4bb4', desc: 'A hydraulic arm with a reel seat. Hurls a bait into next week.' },
+    { id: 'rod_fly5', shop: 'wren', name: 'Five-Weight Fly Rod', price: 1400, castRange: 26, fly: true, color: '#7a5a3a', desc: 'A light fly rod. False cast on the beat and shoot a fly where trout rise. Flies only.' },
+    { id: 'rod_bamboo', shop: 'wren', name: 'Split Bamboo', price: 3200, castRange: 34, fly: true, color: '#d9b26a', desc: "Hand-planed by Wren's grandad. Lays a fly down like a whisper." },
+    { id: 'rod_spey', shop: 'wren', name: 'Spey Rod', price: 6800, castRange: 44, fly: true, color: '#2b4a3a', desc: 'A long two-hander that reaches across the whole river.' },
   ],
   reel: [
     { id: 'reel_rusty', shop: 'gil', name: 'Rusty Spincast', price: 0, window: 1.0, color: '#8f8a80', desc: 'Squeaks a bit. Still turns.' },
@@ -19,6 +22,8 @@ export const GEAR = {
     { id: 'reel_precision', shop: 'gil', name: 'Precision Reel', price: 400, window: 1.4, color: '#ffb627', desc: 'Buttery bearings. Timing has never felt so easy.' },
     { id: 'reel_tournament', shop: 'bea', name: 'Tournament Reel', price: 850, window: 1.55, color: '#e2574c', desc: 'Sealed bearings for big-water fights.' },
     { id: 'reel_prodrag', shop: 'bea', name: 'Pro Drag', price: 2000, window: 1.7, color: '#2b3a55', desc: 'Carbon drag washers. Feels like cheating.' },
+    { id: 'reel_clickpawl', shop: 'wren', name: 'Click-Pawl Reel', price: 1300, window: 1.6, color: '#b08a4a', desc: 'Clicks like a clock when a trout runs. Works on any rod.' },
+    { id: 'reel_arbor', shop: 'wren', name: 'Large-Arbor Reel', price: 3000, window: 1.85, color: '#3a5a4a', desc: 'Picks up line fast. The widest timing window in the game.' },
   ],
   line: [
     { id: 'line_old', shop: 'gil', name: 'Old Mono', price: 0, strength: 1.0, color: '#e6e1d3', desc: 'Found in a drawer. Handle with care.' },
@@ -27,6 +32,8 @@ export const GEAR = {
     { id: 'line_fluoro', shop: 'gil', name: 'Fluoro Pro', price: 380, strength: 1.5, color: '#ff9fc4', desc: 'Nearly unbreakable. Fight anything.' },
     { id: 'line_superbraid', shop: 'bea', name: 'Superbraid', price: 800, strength: 1.7, color: '#ffd54a', desc: 'Eight-strand braid. Pike teeth hate it.' },
     { id: 'line_titan', shop: 'bea', name: 'Titan Line', price: 1900, strength: 1.95, color: '#b06bff', desc: 'Could tow the ferry. Probably has.' },
+    { id: 'line_floating', shop: 'wren', name: 'Floating Fly Line', price: 1200, strength: 1.8, color: '#f2c94a', desc: 'Bright and supple. Rides on top of the current.' },
+    { id: 'line_riverbraid', shop: 'wren', name: 'River Braid', price: 2600, strength: 2.1, color: '#e2574c', desc: 'Built to hold a fish that has the whole river helping it.' },
   ],
   lure: [
     { id: 'lure_bread', shop: 'gil', name: 'Bread Ball', price: 0, waitMult: 1.0, rarityMult: { common: 1.4, uncommon: 0.8, rare: 0.6, epic: 0.5, legendary: 0.5 }, color: '#f2dca0', desc: 'Panfish love it. Nothing fancy bites.' },
@@ -39,6 +46,10 @@ export const GEAR = {
     { id: 'lure_spoon', shop: 'bea', name: 'Silver Spoon', price: 280, waitMult: 0.8, rarityMult: { common: 1.0, uncommon: 1.0, rare: 1.4, epic: 1.0, legendary: 1.0 }, speciesMult: { laketrout: 2.4, cisco: 1.8 }, color: '#dfe6ec', desc: 'Wobbles and flashes in open water. Trout chase it.' },
     { id: 'lure_topwater', shop: 'bea', name: 'Topwater Plug', price: 420, topwater: true, targets: 'Bass', waitMult: 0.8, rarityMult: { common: 0.7, uncommon: 1.4, rare: 1.2, epic: 1.3, legendary: 1.0 }, speciesMult: { smallmouth: 2.4, bass: 2.0, pickerel: 1.8, pike: 1.6, tigermuskie: 1.8 }, color: '#c6e04a', desc: 'Cupped-face popper. Scroll down to chug it across the surface. Let it sit and nothing looks.' },
     { id: 'lure_sinker', shop: 'bea', name: 'Deep Sinker Rig', price: 600, waitMult: 0.85, rarityMult: { common: 0.6, uncommon: 0.9, rare: 1.3, epic: 1.6, legendary: 1.6 }, speciesMult: { sturgeon: 2.4, oldmirra: 2.0, laketrout: 1.3 }, color: '#5c6266', desc: 'Straight to the bottom of the channel. For the old giants.' },
+    { id: 'fly_bugger', shop: 'wren', name: 'Woolly Bugger', price: 180, fly: true, targets: 'Browns', waitMult: 0.8, rarityMult: { common: 1.0, uncommon: 1.3, rare: 1.4, epic: 0.8, legendary: 0.4 }, speciesMult: { browntrout: 1.8, redeye: 1.6, fallfish: 1.3 }, color: '#3a3f2a', desc: 'A fuzzy streamer that swims through the runs. Sinks, so no rises.' },
+    { id: 'fly_caddis', shop: 'wren', name: 'Elk Hair Caddis', price: 220, fly: true, dry: true, targets: 'Brookies', waitMult: 0.8, rarityMult: { common: 1.0, uncommon: 1.4, rare: 1.0, epic: 1.0, legendary: 1.0 }, speciesMult: { rainbow: 1.8, brooktrout: 2.2 }, color: '#c9a86a', desc: 'A dry fly that bobs on the surface. Trout sip it from below.' },
+    { id: 'fly_royal', shop: 'wren', name: 'Royal Wulff', price: 520, fly: true, dry: true, targets: 'Goldens', waitMult: 0.75, rarityMult: { common: 0.6, uncommon: 1.0, rare: 1.5, epic: 2.0, legendary: 1.4 }, speciesMult: { goldentrout: 2.4, brooktrout: 1.4 }, color: '#c0392b', desc: "Red, white and peacock. The canyon goldens can't resist it." },
+    { id: 'fly_mouse', shop: 'wren', name: 'Mouse Pattern', price: 900, fly: true, dry: true, targets: 'Big browns', waitMult: 0.85, rarityMult: { common: 0.4, uncommon: 0.7, rare: 1.6, epic: 1.4, legendary: 2.6 }, speciesMult: { browntrout: 2.6, oldspeckle: 2.2 }, color: '#8a7a6a', desc: 'A deer-hair mouse you skitter across a pool at dusk. Big browns lose their minds.' },
   ],
   boat: [
     { id: 'boat_rowboat', shop: 'gil', name: 'Rowboat', price: 300, color: '#4f9fa0', kind: 'row', desc: 'Paddle anywhere on the pond, reach the deep holes, and open the world map.' },
@@ -80,7 +91,7 @@ export function bestEngineFor(boat, owned, equippedId) {
 
 export function gearStat(slot, item) {
   switch (slot) {
-    case 'rod': return { label: 'Cast range', value: `${item.castRange} m`, n: item.castRange / 48 };
+    case 'rod': return { label: item.fly ? 'Fly cast range' : 'Cast range', value: `${item.castRange} m`, n: item.castRange / 48 };
     case 'reel': return { label: 'Timing window', value: `${Math.round(item.window * 100)}%`, n: item.window / 1.7 };
     case 'line': return { label: 'Line strength', value: `${Math.round(item.strength * 100)}%`, n: item.strength / 1.95 };
     case 'lure': {
