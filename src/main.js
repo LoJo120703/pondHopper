@@ -19,6 +19,7 @@ import { Save } from './save.js';
 import { DevMode } from './dev.js';
 import { HUD } from './ui/hud.js';
 import { Panels } from './ui/panels.js';
+import { Tutorial } from './ui/tutorial.js';
 import { applyUiScale } from './ui/scale.js';
 import { GEAR, GEAR_BY_ID, bestEngineFor, motorSpeed } from './data/gear.js';
 import { FISH_BY_ID } from './data/fish.js';
@@ -101,6 +102,7 @@ class Game {
     this.ui = new HUD(uiRoot);
     this.panels = new Panels(uiRoot, this);
     this.dev = new DevMode(this, uiRoot);
+    this.tutorial = new Tutorial(this, this.ui.dom); // inside the HUD so it scales with it
     this.ui.onAction = (a) => {
       if (a === 'tackle') this.panels.show('tackle');
       else if (a === 'log') this.panels.show('log');
@@ -404,8 +406,8 @@ class Game {
     if (first) {
       s.visited.push(AREA.id);
       if (AREA.id === 'pond') {
-        setTimeout(() => this.ui.toast("Welcome to Willow Pond! Gil's shop is just behind you.", 'info', 4000), 1800);
-        setTimeout(() => this.ui.toast('Hold left click to charge a cast, release to throw', 'info', 4500), 4200);
+        // the coach card waits for the intro camera sweep to finish
+        setTimeout(() => this.tutorial.maybeStart(), 3300);
       } else if (AREA.id === 'lake') {
         setTimeout(() => this.ui.toast('Welcome to Lake Mirren! Bea\'s Marina sells engines and lake gear.', 'info', 4500), 1200);
         setTimeout(() => this.ui.toast('Each part of the lake has its own fish. Watch the zone name up top!', 'info', 4500), 4000);
@@ -526,6 +528,7 @@ class Game {
     // in the boat the angler faces the bow unless fishing re-aims this frame
     if (inBoat) player.aimHeading = null;
     fishing.update(dt, t);
+    this.tutorial.update(dt);
 
     const hintMode = fishing.state === 'reeling' ? 'reel' : ['waiting', 'nibble', 'bite'].includes(fishing.state) ? (fishing.topwater ? 'topwater' : 'wait') : inBoat ? (boat.kind === 'motor' ? 'motor' : 'boat') : 'foot';
     if (hintMode !== this._hint) {

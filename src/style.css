@@ -335,9 +335,6 @@ button { font-family: var(--font); cursor: pointer; }
   margin: 0; font-size: clamp(56px, 9vw, 118px); line-height: 0.95; color: var(--cream); letter-spacing: 1px;
   text-shadow: 0 5px 0 var(--ink), 4px 5px 0 var(--ink), -4px 5px 0 var(--ink), 0 -3px 0 var(--ink), 4px 0 0 var(--ink), -4px 0 0 var(--ink), 0 14px 30px rgba(0, 0, 0, 0.35);
 }
-.logo-small, .logo-sub { font-weight: 600; color: var(--cream); text-shadow: 0 2px 0 var(--ink), 2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 0 -2px 0 var(--ink); }
-.logo-small { font-size: 20px; margin-bottom: 4px; }
-.logo-sub { font-size: 15px; margin-top: 8px; opacity: 0.9; font-style: italic; }
 @keyframes logoIn { from { transform: translateY(-30px) scale(0.9); opacity: 0; } }
 .start {
   padding: 16px 42px; font-size: 26px; font-weight: 700; border-radius: 22px; border: 4px solid var(--ink); background: var(--gold); color: var(--ink);
@@ -345,8 +342,6 @@ button { font-family: var(--font); cursor: pointer; }
 }
 .start:hover { background: #ffc94d; }
 @keyframes breathe { 50% { transform: scale(1.05); } }
-.title-tips { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
-.title-tips span { padding: 6px 14px; border-radius: 999px; background: rgba(255, 248, 234, 0.9); border: 2px solid var(--ink); font-size: 14px; font-weight: 500; }
 .backdrop:has(.title) { background: linear-gradient(180deg, rgba(40, 70, 90, 0.15), rgba(40, 60, 40, 0.35)); backdrop-filter: none; }
 
 .star { font-size: inherit; }
@@ -404,3 +399,24 @@ button { font-family: var(--font); cursor: pointer; }
 .dev-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .dev-card.shake { animation: devShake 0.35s; }
 @keyframes devShake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+
+/* first-time tutorial coach card */
+.tut {
+  position: absolute; left: 18px; top: 112px; width: min(330px, calc(100vw - 36px)); padding: 12px 16px 14px; pointer-events: auto;
+  background: var(--cream); border: 3px solid var(--ink); border-radius: 20px; box-shadow: 0 5px 0 var(--ink), var(--shadow);
+}
+.tut.pop { animation: tutIn 0.4s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes tutIn { from { transform: translateX(-24px) scale(0.92); opacity: 0; } }
+.tut-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.tut-step { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--teal-dark); }
+.tut-skip { border: 0; background: none; padding: 2px 4px; font-size: 12px; font-weight: 600; color: var(--ink-soft); text-decoration: underline; }
+.tut-skip:hover { color: var(--ink); }
+.tut h3 { margin: 0 0 4px; font-size: 19px; }
+.tut p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink-soft); }
+.tut p b { color: var(--ink); }
+.tut .nw { white-space: nowrap; }
+.tut p kbd { font-size: 11px; padding: 0 6px; line-height: 16px; min-width: 0; }
+.tut-dots { display: flex; gap: 6px; margin-top: 10px; }
+.tut-dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(74, 54, 38, 0.18); }
+.tut-dots i.done { background: var(--teal); }
+.tut-dots i.on { background: var(--gold); box-shadow: 0 0 0 2px var(--ink); }

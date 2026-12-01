@@ -12,6 +12,7 @@ const DEFAULTS = () => ({
   stats: { caught: 0, earned: 0, snapped: 0 },
   settings: { master: 0.8, music: 0.55, sfx: 0.85, offsetMs: 0 },
   seenTutorial: false,
+  tutorialDone: false,
   visited: [],
   dev: null, // { prevMoney } while dev mode is on
 });

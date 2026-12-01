@@ -371,16 +371,9 @@ export class Panels {
     const hasSave = g.save.data.stats.caught > 0 || g.save.data.money > 0;
     const p = el(`<div class="title">
       <div class="logo">
-        <div class="logo-small">a cozy rhythm fishing game</div>
-        <h1>Pond Fishing</h1>
-        <div class="logo-sub">working title</div>
+        <h1>Pond Hopper</h1>
       </div>
       <button class="start">${hasSave ? 'Continue' : 'Start fishing'}</button>
-      <div class="title-tips">
-        <span><kbd>Hold click</kbd> to cast</span>
-        <span><kbd>Scroll</kbd> to the beat to reel</span>
-        <span>Best with a <b>mouse wheel</b> &amp; sound on</span>
-      </div>
     </div>`);
     p.querySelector('.start').addEventListener('click', () => g.start());
     return p;
