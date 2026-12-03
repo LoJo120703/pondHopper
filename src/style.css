@@ -355,6 +355,11 @@ button { font-family: var(--font); cursor: pointer; }
 .zone-name.flash { animation: zoneFlash 1.2s ease-out; }
 @keyframes zoneFlash { 0% { color: #fff; text-shadow: 0 0 8px var(--teal); } 100% { color: var(--teal-dark); } }
 
+/* tide gauge (coast) */
+.tide-chip { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; padding: 2px 12px 2px 6px; border-radius: 999px; background: rgba(255, 248, 234, 0.82); border: 2px solid rgba(74, 54, 38, 0.5); }
+.tide-curve { fill: none; stroke: #3fa7d6; stroke-width: 2.5; opacity: 0.7; }
+.tide-dot { fill: #2f7a8a; stroke: #fff8ea; stroke-width: 1.5; }
+
 /* motor boat speedometer */
 .speedo {
   position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 14px;
@@ -420,3 +425,8 @@ button { font-family: var(--font); cursor: pointer; }
 .tut-dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(74, 54, 38, 0.18); }
 .tut-dots i.done { background: var(--teal); }
 .tut-dots i.on { background: var(--gold); box-shadow: 0 0 0 2px var(--ink); }
+
+/* Dot's services row in the shop */
+.services { display: grid; gap: 6px; margin: 4px 0 8px; }
+.svc-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 12px; background: rgba(47, 122, 138, 0.1); border: 2px dashed rgba(47, 122, 138, 0.4); font-weight: 600; font-size: 14px; }
+.svc-row .buy { flex: none; }

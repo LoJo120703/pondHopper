@@ -160,6 +160,22 @@ export class Player {
     if (this.fishingState !== 'idle' && this.fishingState !== 'charging' && this.castHeading !== undefined) want = this.castHeading;
     else if (this.aimHeading !== null && boat.speedAbs < 0.6) want = this.aimHeading;
     this.heading = dampAngle(this.heading, want, 6, dt);
+    if (boat.poling) {
+      // standing up on the poling platform, both hands working the pole
+      p.lLegX = p.rLegX = 0;
+      p.bodyY = 0;
+      if (this.fishingState === 'idle') {
+        const ph = boat.poleT % 1;
+        const push = Math.sin(ph * Math.PI * 2);
+        p.lShoulderX = -1.7 + push * 0.3;
+        p.rShoulderX = -1.1 + push * 0.35;
+        p.lShoulderZ = 0.25;
+        p.rShoulderZ = -0.25;
+        p.lElbowX = p.rElbowX = -0.5;
+        p.spineX = 0.12 + push * 0.08;
+      }
+      return;
+    }
     p.lLegX = p.rLegX = -1.45;
     p.bodyY = -0.38;
     if (boat.rowing > 0.05) {
@@ -205,6 +221,7 @@ export class Player {
     }
     p.headX = 0;
     if (rowingNow) return;
+    if (this.mode === 'boat' && this.game.boat.poling && s === 'idle' && this.castFlick < 0.05) return;
     if (s === 'charging') {
       const k = this.chargePower;
       p.rShoulderX = -0.8 - k * 1.35;

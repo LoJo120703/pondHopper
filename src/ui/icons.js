@@ -11,6 +11,11 @@ const BODY = {
   trout: { rx: 50, ry: 18 },
   pike: { rx: 56, ry: 14 },
   sturgeon: { rx: 56, ry: 14 },
+  drum: { rx: 50, ry: 22 },
+  flounder: { rx: 44, ry: 28 },
+  jack: { rx: 46, ry: 27 },
+  mackerel: { rx: 56, ry: 15 },
+  shark: { rx: 56, ry: 15 },
 };
 
 // little deterministic dot scatter used by several patterns
@@ -92,8 +97,15 @@ export function fishSVG(sp, { silhouette = false, size = 120 } = {}) {
     case 'scutes':
       for (let i = 0; i < 9; i++) pattern += `<path d="M ${cx - 40 + i * 10} ${cy - b.ry * 0.55} l 3 -3 l 3 3 l -3 3 Z" fill="${c.accent}" opacity="0.85"/>`;
       break;
+    case 'tailspot':
+    case 'tailspots':
+      pattern = `<circle cx="${cx - b.rx + 12}" cy="${cy - 3}" r="5" fill="${c.accent}"/>` + (sp.pattern === 'tailspots' ? `<circle cx="${cx - b.rx + 22}" cy="${cy - 9}" r="4" fill="${c.accent}"/><circle cx="${cx - b.rx + 20}" cy="${cy + 5}" r="3.5" fill="${c.accent}"/>` : '');
+      break;
+    case 'mottled':
+      pattern = dots(sp, b, cx, cy, 10, 5, c.accent, { ySpan: 1.2 }) + dots(sp, b, cx, cy, 8, 2, '#f2eee0', { seed: 17 });
+      break;
     case 'koi':
-      pattern = `<ellipse cx="${cx - 14}" cy="${cy - 6}" rx="16" ry="11" fill="${c.back}"/><ellipse cx="${cx + 18}" cy="${cy - 2}" rx="11" ry="9" fill="${c.back}"/><circle cx="${cx + 4}" cy="${cy - 10}" r="5" fill="${c.accent}"/>`;
+      pattern =`<ellipse cx="${cx - 14}" cy="${cy - 6}" rx="16" ry="11" fill="${c.back}"/><ellipse cx="${cx + 18}" cy="${cy - 2}" rx="11" ry="9" fill="${c.back}"/><circle cx="${cx + 4}" cy="${cy - 10}" r="5" fill="${c.accent}"/>`;
       break;
     default:
   }

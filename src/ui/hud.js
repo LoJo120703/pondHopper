@@ -19,6 +19,7 @@ export class HUD {
         <div class="hud-tl">
           <div class="money pill">${coinSVG}<span class="money-val">0</span><span class="money-delta"></span><span class="dev-badge hidden">DEV</span></div>
           <div class="area-chip"><span class="clock-icon"></span><span class="area-name">Willow Pond</span><span class="zone-name"></span><span class="clock-name"></span></div>
+          <div class="tide-chip hidden" title="Tide"><svg class="tide-gauge" viewBox="0 0 64 28" width="64" height="28" aria-hidden="true"><path class="tide-curve" d="M2 14 Q10 2 18 14 T34 14 T50 14 T66 14" /><circle class="tide-dot" cx="18" cy="14" r="4"/></svg><span class="tide-text"></span></div>
         </div>
         <div class="hud-tr">
           <button class="hud-btn" data-act="tackle" title="Tackle box (I)">${tackleIconSmall()}<span>Tackle Box</span><kbd>I</kbd></button>
@@ -118,6 +119,30 @@ export class HUD {
     }
   }
 
+  // tide gauge: { level -1..1, stage, rising, hours, next } or null to hide
+  setTide(info) {
+    const box = this.$('.tide-chip');
+    if (!info) {
+      box.classList.add('hidden');
+      return;
+    }
+    box.classList.remove('hidden');
+    // the dot rides a little sine wave: left = low, peak = high
+    const ph = Math.asin(Math.max(-1, Math.min(1, info.level)));
+    const u = ((info.rising ? ph : Math.PI - ph) + Math.PI * 2) % (Math.PI * 2);
+    const x = 2 + (u / (Math.PI * 2)) * 32;
+    const y = 14 - info.level * 6;
+    const dot = this.$('.tide-dot');
+    dot.setAttribute('cx', x.toFixed(1));
+    dot.setAttribute('cy', y.toFixed(1));
+    const h = info.hours;
+    const text = h < 0.75 ? `${info.stage} · turning now` : `${info.stage} ${info.rising ? '↑' : '↓'} · ${info.next} in ${Math.round(h)}h`;
+    if (text !== this._tideText) {
+      this._tideText = text;
+      this.$('.tide-text').textContent = text;
+    }
+  }
+
   // motor boat speedometer: { speed, hp, top } or null to hide
   setSpeed(info) {
     const box = this.$('.speedo');
@@ -156,6 +181,8 @@ export class HUD {
       motor: '<b>W</b> throttle · <b>S</b> reverse · <b>A/D</b> steer · <b>Q/E</b> look · <b>Stop</b> to cast · <b>F</b> near dock to step off',
       boat: '<b>W/S</b> row · <b>A/D</b> turn · <b>Q/E</b> look · <b>Stop</b> to cast · <b>F</b> near dock to step off',
       wait: '<b>Wait for the big dip</b>, then click · <b>Click</b> to reel in early',
+      skiff: '<b>W</b> throttle · <b>S</b> reverse · <b>A/D</b> steer · <b>R</b> pole · <b>Stop</b> to cast · <b>F</b> near dock to step off',
+      pole: '<b>W/S</b> pole · <b>A/D</b> swing · <b>R</b> back to the motor · <b>Stop</b> to cast ahead of a fish',
       river: '<b>W</b> throttle · <b>S</b> reverse · <b>A/D</b> steer · <b>R</b> anchor · <b>Stop</b> to cast · <b>F</b> wade in / step off',
       flycast: '<b>Click on the beat</b> to false cast (up to 3) · <b>stop clicking</b> to shoot the line',
       topwater: '<b>Scroll ↓</b> to pop the plug · <b>Click</b> when it blows up · <b>Right-click</b> to reel in',

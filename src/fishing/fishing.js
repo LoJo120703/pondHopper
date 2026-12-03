@@ -526,6 +526,7 @@ export class Fishing {
     player.castHeading = Math.atan2(this.aim.dir.x, this.aim.dir.z);
     audio.whoosh();
     audio.zing(this.castDur);
+    AREA.onCast?.(this.game);
     this.setState('flying');
   }
 
@@ -543,6 +544,16 @@ export class Fishing {
     audio.plop(1);
     this.bobPos.set(p.x, waveHeight(p.x, p.z, t), p.z);
     this.newFish();
+    // sight fishing: a cast landed just ahead of a cruising fish gets eaten fast
+    const sight = AREA.onCastLand?.(p, this.game.gear().lure);
+    if (sight) {
+      this.hooked = sight.hooked;
+      this.waitTimer = 0.7 + Math.random() * 0.6;
+      this.nibbles = 0;
+      this.approach = sight.approach;
+      this.shadowScale = 0.45 + sight.hooked.species.size * 0.9;
+      ui.toast(`Perfect lead! The ${sight.hooked.species.name.toLowerCase()} is on it...`, 'good', 1400);
+    }
     this.setState('waiting');
     if (this.topwater) {
       this.plugVel = 0;
@@ -611,7 +622,10 @@ export class Fishing {
     const p = this.castTo;
     this.hooked = AREA.pickFish({ x: p.x, z: p.z, lure: gear.lure, night: this.game.isNight(), dayT: this.game.dayT, wading: this.game.player.mode === 'foot' });
     const rarityWait = { common: 0, uncommon: 0.8, rare: 1.6, epic: 2.4, legendary: 3.2 }[this.hooked.species.rarity];
-    this.waitTimer = (2.6 + Math.random() * 4.5 + rarityWait) * gear.lure.waitMult * (this.perfectCast ? 0.6 : 1) + (spooked ? 1.5 : 0);
+    // salt areas slow down freshwater baits
+    const areaMult = AREA.lureWaitMult?.(gear.lure) ?? 1;
+    this.waitTimer = (2.6 + Math.random() * 4.5 + rarityWait) * gear.lure.waitMult * areaMult * (this.perfectCast ? 0.6 : 1) + (spooked ? 1.5 : 0);
+    if (spooked) AREA.onRetrieve?.();
     this.perfectCast = false;
     // trout on a fly just rise and sip it, with barely a nibble first
     this.nibbles = this.flyRig ? Math.floor(Math.random() * 2) : 1 + Math.floor(Math.random() * (this.hooked.species.rarity === 'common' ? 2 : 3));
@@ -711,6 +725,7 @@ export class Fishing {
   retrieve() {
     const { ui, audio } = this.game;
     ui.showBite(false);
+    AREA.onRetrieve?.();
     this.castTo.copy(this.bobPos);
     this.shadowOpacity = Math.min(this.shadowOpacity, 0.2);
     this.fleeing = true;
@@ -721,6 +736,7 @@ export class Fishing {
   hook() {
     const { ui, audio, cam, world } = this.game;
     ui.showBite(false);
+    AREA.onHooked?.();
     ui.toast('Hooked!', 'good', 900);
     audio.splash(0.8);
     cam.addShake(0.5);
@@ -798,6 +814,16 @@ export class Fishing {
     if (running && !this.wasRunning && (this.hooked.species.rarity !== 'common' || Math.random() < 0.4)) this.startBreach();
     this.wasRunning = running;
     this.updateBreach(dt, t);
+
+    // a fish running across an oyster bar saws at the line
+    if (AREA.oysterAt && running && AREA.oysterAt(this.fishPos.x, this.fishPos.z, 1.5) && AREA.waterDepthAt(this.fishPos.x, this.fishPos.z) < 1.2) {
+      const line = this.game.gear().line;
+      r.tension += (dt * 0.22 * (line.abrasion ? 0.3 : 1)) / line.strength;
+      if (!this.oysterWarned) {
+        this.oysterWarned = true;
+        this.game.ui.toast(line.abrasion ? "It's running through the oysters! Your leader's holding..." : "It's dragging the line over the oysters! Land it fast!", 'warn', 2000);
+      }
+    } else if (!running) this.oysterWarned = false;
 
     this.creakT -= dt;
     if (r.tension > 0.7 && this.creakT <= 0) {

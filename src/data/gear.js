@@ -1,7 +1,8 @@
 // Everything for sale. Each slot does one job:
 // rod = cast range, reel = timing window, line = snap resistance, lure = what bites,
 // boat = where you can go, engine = how fast a motor boat goes.
-// shop: 'gil' sells at Willow Pond, 'bea' sells at Lake Mirren.
+// shop: 'gil' sells at Willow Pond, 'bea' sells at Lake Mirren, 'wren' at Bramble River, 'dot' at the coast.
+// salt = saltwater gear (salt reels never corrode; salt lures bite at full speed in the salt).
 
 export const GEAR = {
   rod: [
@@ -14,6 +15,9 @@ export const GEAR = {
     { id: 'rod_fly5', shop: 'wren', name: 'Five-Weight Fly Rod', price: 1400, castRange: 26, fly: true, color: '#7a5a3a', desc: 'A light fly rod. False cast on the beat and shoot a fly where trout rise. Flies only.' },
     { id: 'rod_bamboo', shop: 'wren', name: 'Split Bamboo', price: 3200, castRange: 34, fly: true, color: '#d9b26a', desc: "Hand-planed by Wren's grandad. Lays a fly down like a whisper." },
     { id: 'rod_spey', shop: 'wren', name: 'Spey Rod', price: 6800, castRange: 44, fly: true, color: '#2b4a3a', desc: 'A long two-hander that reaches across the whole river.' },
+    { id: 'rod_inshore', shop: 'dot', name: 'Inshore Spinner', price: 3800, castRange: 46, salt: true, color: '#2f7a8a', desc: "Light, salt-proof and accurate. Puts a lure right on a tailing red's nose." },
+    { id: 'rod_saltfly', shop: 'dot', name: 'Eight-Weight Salt Fly Rod', price: 5200, castRange: 38, fly: true, salt: true, color: '#e8e2d0', desc: 'Punches a crab fly into the sea breeze. Flies only.' },
+    { id: 'rod_flatsstick', shop: 'dot', name: 'Flats Stick', price: 7800, castRange: 54, salt: true, color: '#f2b134', desc: 'Long, fast and deadly accurate. The whole flat is in range.' },
   ],
   reel: [
     { id: 'reel_rusty', shop: 'gil', name: 'Rusty Spincast', price: 0, window: 1.0, color: '#8f8a80', desc: 'Squeaks a bit. Still turns.' },
@@ -24,6 +28,8 @@ export const GEAR = {
     { id: 'reel_prodrag', shop: 'bea', name: 'Pro Drag', price: 2000, window: 1.7, color: '#2b3a55', desc: 'Carbon drag washers. Feels like cheating.' },
     { id: 'reel_clickpawl', shop: 'wren', name: 'Click-Pawl Reel', price: 1300, window: 1.6, color: '#b08a4a', desc: 'Clicks like a clock when a trout runs. Works on any rod.' },
     { id: 'reel_arbor', shop: 'wren', name: 'Large-Arbor Reel', price: 3000, window: 1.85, color: '#3a5a4a', desc: 'Picks up line fast. The widest timing window in the game.' },
+    { id: 'reel_sealed', shop: 'dot', name: 'Sealed Salt Spinner', price: 3600, window: 1.95, salt: true, color: '#3fa7d6', desc: 'Fully sealed, so salt never gets in. Rinse-free, worry-free.' },
+    { id: 'reel_flatspro', shop: 'dot', name: 'Flats Pro', price: 8200, window: 2.1, salt: true, color: '#f4f1e8', desc: 'Anodised, sealed and silky. The best reel Dot has ever stocked.' },
   ],
   line: [
     { id: 'line_old', shop: 'gil', name: 'Old Mono', price: 0, strength: 1.0, color: '#e6e1d3', desc: 'Found in a drawer. Handle with care.' },
@@ -34,6 +40,8 @@ export const GEAR = {
     { id: 'line_titan', shop: 'bea', name: 'Titan Line', price: 1900, strength: 1.95, color: '#b06bff', desc: 'Could tow the ferry. Probably has.' },
     { id: 'line_floating', shop: 'wren', name: 'Floating Fly Line', price: 1200, strength: 1.8, color: '#f2c94a', desc: 'Bright and supple. Rides on top of the current.' },
     { id: 'line_riverbraid', shop: 'wren', name: 'River Braid', price: 2600, strength: 2.1, color: '#e2574c', desc: 'Built to hold a fish that has the whole river helping it.' },
+    { id: 'line_saltbraid', shop: 'dot', name: 'Salt Braid 20 lb', price: 3000, strength: 2.25, color: '#3fae6a', desc: 'Thin, strong braid that cuts through the sea breeze.' },
+    { id: 'line_leader', shop: 'dot', name: 'Braid + Fluoro Leader', price: 6400, strength: 2.45, abrasion: true, color: '#bfe6ff', desc: 'A tough fluorocarbon leader on the end. Oyster bars barely scratch it.' },
   ],
   lure: [
     { id: 'lure_bread', shop: 'gil', name: 'Bread Ball', price: 0, waitMult: 1.0, rarityMult: { common: 1.4, uncommon: 0.8, rare: 0.6, epic: 0.5, legendary: 0.5 }, color: '#f2dca0', desc: 'Panfish love it. Nothing fancy bites.' },
@@ -50,11 +58,17 @@ export const GEAR = {
     { id: 'fly_caddis', shop: 'wren', name: 'Elk Hair Caddis', price: 220, fly: true, dry: true, targets: 'Brookies', waitMult: 0.8, rarityMult: { common: 1.0, uncommon: 1.4, rare: 1.0, epic: 1.0, legendary: 1.0 }, speciesMult: { rainbow: 1.8, brooktrout: 2.2 }, color: '#c9a86a', desc: 'A dry fly that bobs on the surface. Trout sip it from below.' },
     { id: 'fly_royal', shop: 'wren', name: 'Royal Wulff', price: 520, fly: true, dry: true, targets: 'Goldens', waitMult: 0.75, rarityMult: { common: 0.6, uncommon: 1.0, rare: 1.5, epic: 2.0, legendary: 1.4 }, speciesMult: { goldentrout: 2.4, brooktrout: 1.4 }, color: '#c0392b', desc: "Red, white and peacock. The canyon goldens can't resist it." },
     { id: 'fly_mouse', shop: 'wren', name: 'Mouse Pattern', price: 900, fly: true, dry: true, targets: 'Big browns', waitMult: 0.85, rarityMult: { common: 0.4, uncommon: 0.7, rare: 1.6, epic: 1.4, legendary: 2.6 }, speciesMult: { browntrout: 2.6, oldspeckle: 2.2 }, color: '#8a7a6a', desc: 'A deer-hair mouse you skitter across a pool at dusk. Big browns lose their minds.' },
+    { id: 'lure_cork', shop: 'dot', name: 'Popping Cork + Shrimp', price: 480, salt: true, targets: 'Trout', waitMult: 0.75, rarityMult: { common: 1.2, uncommon: 1.1, rare: 1.1, epic: 0.8, legendary: 0.5 }, speciesMult: { speckledtrout: 2.4, ladyfish: 1.6, blackdrum: 1.4, redfish: 1.2 }, color: '#ff8a3d', desc: "A live shrimp under a cork that pops like a feeding fish. Specks can't help themselves." },
+    { id: 'lure_saltjerk', shop: 'dot', name: 'Paddle-Tail Jig', price: 560, salt: true, targets: 'Flounder', waitMult: 0.8, rarityMult: { common: 0.9, uncommon: 1.3, rare: 1.3, epic: 1.0, legendary: 0.8 }, speciesMult: { flounder: 2.6, speckledtrout: 1.4, redfish: 1.3, spanishmack: 1.5 }, color: '#e6d79a', desc: 'A soft plastic that thumps along the bottom past the creek mouths.' },
+    { id: 'lure_fiddler', shop: 'dot', name: 'Fiddler Crab', price: 380, salt: true, targets: 'Sheepshead', waitMult: 0.85, rarityMult: { common: 0.6, uncommon: 1.4, rare: 1.5, epic: 0.9, legendary: 0.6 }, speciesMult: { sheepshead: 3.0, blackdrum: 2.4, redfish: 1.2 }, color: '#c9784a', desc: 'Fresh from the mud. Drop it by the oysters and pilings for the convicts.' },
+    { id: 'lure_goldspoon', shop: 'dot', name: 'Gold Spoon', price: 650, salt: true, targets: 'Redfish', waitMult: 0.75, rarityMult: { common: 0.6, uncommon: 1.6, rare: 1.3, epic: 1.4, legendary: 2.0 }, speciesMult: { redfish: 2.4, jack: 1.6, spanishmack: 1.4, copperback: 2.0 }, color: '#f2c94a', desc: 'A weedless wobbling spoon that flashes gold through the grass. Reds see red.' },
+    { id: 'fly_crab', shop: 'dot', name: 'Crab Fly', price: 900, fly: true, salt: true, targets: 'Tailers', waitMult: 0.8, rarityMult: { common: 0.5, uncommon: 1.4, rare: 1.4, epic: 2.0, legendary: 2.4 }, speciesMult: { redfish: 1.8, bonnethead: 2.6, sheepshead: 1.4, copperback: 2.4 }, color: '#8a7a52', desc: 'A weighted little crab that drops in front of a tailing fish and scuttles. Fly rod only.' },
   ],
   boat: [
     { id: 'boat_rowboat', shop: 'gil', name: 'Rowboat', price: 300, color: '#4f9fa0', kind: 'row', desc: 'Paddle anywhere on the pond, reach the deep holes, and open the world map.' },
     { id: 'boat_jon', shop: 'gil', name: 'Jon Boat', price: 1200, color: '#6b8a6e', kind: 'motor', model: 'jon', maxHP: 15, desc: 'Flat-bottomed aluminium with a 5 HP outboard. Your ticket to Lake Mirren.' },
     { id: 'boat_bass', shop: 'bea', name: 'Bass Boat', price: 4500, color: '#e2574c', kind: 'motor', model: 'bass', maxHP: 60, desc: 'Metal-flake fibreglass with a casting deck and a proper console. Takes up to 60 HP. Your ride to the Saltmarsh Coast, one day.' },
+    { id: 'boat_skiff', shop: 'dot', name: 'Flats Skiff', price: 7500, color: '#e8e2d0', kind: 'motor', model: 'skiff', maxHP: 60, home: 'coast', desc: 'Shallow-draft with a poling platform. Press R to pole silently across the flats. Stays at the coast.' },
     { id: 'boat_trawler', shop: 'bea', name: 'Trawler', price: 18000, color: '#f2b134', kind: 'motor', maxHP: 150, comingSoon: true, desc: 'A proper sea boat for the open ocean.' },
   ],
   engine: [
@@ -91,9 +105,9 @@ export function bestEngineFor(boat, owned, equippedId) {
 
 export function gearStat(slot, item) {
   switch (slot) {
-    case 'rod': return { label: item.fly ? 'Fly cast range' : 'Cast range', value: `${item.castRange} m`, n: item.castRange / 48 };
-    case 'reel': return { label: 'Timing window', value: `${Math.round(item.window * 100)}%`, n: item.window / 1.7 };
-    case 'line': return { label: 'Line strength', value: `${Math.round(item.strength * 100)}%`, n: item.strength / 1.95 };
+    case 'rod': return { label: item.fly ? 'Fly cast range' : 'Cast range', value: `${item.castRange} m`, n: item.castRange / 54 };
+    case 'reel': return { label: item.salt ? 'Timing window · sealed' : 'Timing window', value: `${Math.round(item.window * 100)}%`, n: item.window / 2.1 };
+    case 'line': return { label: item.abrasion ? 'Strength · oyster-proof' : 'Line strength', value: `${Math.round(item.strength * 100)}%`, n: item.strength / 2.45 };
     case 'lure': {
       if (item.speciesMult) return { label: 'Targets', value: item.targets ? item.targets : item.name ==='Lead Jig' ? 'Walleye' : item.name === 'Silver Spoon' ? 'Trout' : item.name === 'Jerkbait' ? 'Pike' : 'Deep giants', n: 1 / item.waitMult - 0.4 };
       const best = Object.entries(item.rarityMult).sort((a, b) => b[1] - a[1])[0][0];

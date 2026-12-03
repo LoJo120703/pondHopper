@@ -87,11 +87,18 @@ export class DevMode {
     if (enabled) {
       s.dev = { prevMoney: s.money };
       s.money = DEV_MONEY;
-      ui.toast('Dev mode ON: unlimited money', 'gold', 2600);
+      ui.setMapAvailable(true);
+      ui.toast('Dev mode ON: unlimited money, travel anywhere from the map', 'gold', 2600);
     } else {
       s.money = s.dev?.prevMoney ?? s.money;
       s.dev = null;
-      ui.toast('Dev mode OFF: your old balance is back', 'info', 2600);
+      ui.setMapAvailable(s.boats.length > 0);
+      // visiting a locked area in dev mode? head back to the pond
+      if (!s.unlockedAreas.includes(s.currentArea)) {
+        ui.toast("Dev mode OFF: this area isn't unlocked yet, heading back to Willow Pond", 'info', 2600);
+        save.write();
+        setTimeout(() => this.game.travel('pond'), 1200);
+      } else ui.toast('Dev mode OFF: your old balance is back', 'info', 2600);
     }
     save.write();
     ui.setMoney(s.money, false);

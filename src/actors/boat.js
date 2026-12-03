@@ -88,6 +88,37 @@ const BASS = {
   sparkle: true,
 };
 
+// Technical poling skiff: long, low and flat, with a shallow V that floats in
+// ankle-deep water. draft = how shallow it can run before touching bottom.
+const SKIFF_PROFILE = [[-1, 0], [-0.98, 0.35], [-0.9, 0.7], [-0.5, 0.9], [0, 1], [0.5, 0.9], [0.9, 0.7], [0.98, 0.35], [1, 0]];
+const SKIFF = {
+  L: 5.5, W: 1.9, D: 0.4,
+  draft: 0.2,
+  halfWidth(t) {
+    if (t < 0.6) return (this.W / 2) * (0.94 + 0.06 * Math.sin((t / 0.6) * Math.PI / 2));
+    return (this.W / 2) * Math.max(0.03, Math.pow(Math.cos(((t - 0.6) / 0.4) * Math.PI / 2), 0.8));
+  },
+  rimY(t) {
+    return 0.04 + 0.12 * Math.pow(Math.max(0, t - 0.65) / 0.35, 2);
+  },
+  bottomY(t) {
+    return -this.D + 0.3 * Math.pow(Math.max(0, t - 0.7) / 0.3, 1.5);
+  },
+  section(t, u) {
+    const f = u * (SKIFF_PROFILE.length - 1);
+    const i = Math.min(SKIFF_PROFILE.length - 2, Math.floor(f));
+    const k = f - i;
+    const sx = SKIFF_PROFILE[i][0] + (SKIFF_PROFILE[i + 1][0] - SKIFF_PROFILE[i][0]) * k;
+    const sy = SKIFF_PROFILE[i][1] + (SKIFF_PROFILE[i + 1][1] - SKIFF_PROFILE[i][1]) * k;
+    const rim = this.rimY(t), yb = this.bottomY(t);
+    const band = sy < 0.12 ? 'stripe' : sy > 0.3 && sy < 0.4 ? 'accent' : sy > 0.8 ? 'bottom' : 'paint';
+    return { x: sx * this.halfWidth(t), y: rim - sy * (rim - yb), band };
+  },
+  NU: 24,
+  colors: { paint: '#eceae2', accent: '#2f7a8a', stripe: '#2f7a8a', bottom: '#dcd8cc', inside: '#d8d4c8', transom: '#eceae2', rim: '#c9cdd0' },
+  flat: false,
+};
+
 function hullGeometry(spec, painted) {
   const NS = 30, NU = spec.NU;
   const pos = [], col = [], spark = [];
@@ -461,7 +492,75 @@ function buildBassBoat(group) {
   };
 }
 
-const BUILDERS = { row: buildRowboat, jon: buildJonBoat, bass: buildBassBoat };
+function buildSkiff(group) {
+  const S = SKIFF;
+  buildHull(S, group, { bowCap: true });
+  const zAt = (t) => -S.L / 2 + t * S.L;
+  const deckY = S.rimY(0.5) - 0.12;
+  // one flat non-skid deck end to end (flats skiffs are all deck)
+  const deck = new THREE.Mesh(deckGeometry(S, 0.02, 0.96, deckY), toon('#e2ded2'));
+  deck.receiveShadow = true;
+  group.add(deck);
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const parts = [];
+  // hatches
+  for (const t of [0.12, 0.78]) parts.push(part(box, '#d2cec2', { y: deckY + 0.004, z: zAt(t), sx: 0.9, sy: 0.01, sz: 0.5 }));
+  // little center console with a cooler seat in front
+  const cz = zAt(0.45);
+  parts.push(part(box, '#eceae2', { y: deckY + 0.42, z: cz, sx: 0.62, sy: 0.84, sz: 0.5 }));
+  parts.push(part(box, '#2f7a8a', { y: deckY + 0.86, z: cz, sx: 0.64, sy: 0.05, sz: 0.52 }));
+  parts.push(part(box, '#2b2f35', { y: deckY + 0.74, z: cz - 0.26, sx: 0.5, sy: 0.18, sz: 0.03, rx: -0.3 }));
+  parts.push(part(box, '#f1f1ee', { y: deckY + 0.22, z: cz + 0.62, sx: 0.66, sy: 0.44, sz: 0.42 }));
+  parts.push(part(box, '#2f7a8a', { y: deckY + 0.45, z: cz + 0.62, sx: 0.68, sy: 0.05, sz: 0.44 }));
+  // poling platform over the outboard: four tubes and a teak top
+  const platY = deckY + 0.95, pz = zAt(0.06);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    parts.push(part(new THREE.CylinderGeometry(0.025, 0.025, 0.95, 6), '#c9cdd0', { x: sx * 0.32, y: deckY + 0.47, z: pz + sz * 0.25 + 0.15, rx: sz * 0.12 }));
+  }
+  parts.push(part(box, '#b08a5a', { y: platY, z: pz + 0.15, sx: 0.82, sy: 0.05, sz: 0.62 }));
+  parts.push(part(box, '#c9cdd0', { y: platY - 0.03, z: pz + 0.15, sx: 0.86, sy: 0.03, sz: 0.66 }));
+  // push pole stowed along the gunwale
+  parts.push(part(new THREE.CylinderGeometry(0.02, 0.02, 4.8, 5), '#e8c43a', { x: S.halfWidth(0.5) - 0.12, y: S.rimY(0.5) + 0.04, z: zAt(0.5), rx: Math.PI / 2 }));
+  // bow and stern cleats, rod holders on the console
+  for (const sx of [-1, 1]) {
+    parts.push(part(box, '#c9cdd0', { x: sx * (S.halfWidth(0.1) - 0.1), y: S.rimY(0.1) + 0.02, z: zAt(0.1), sx: 0.04, sy: 0.03, sz: 0.16 }));
+    parts.push(part(new THREE.CylinderGeometry(0.025, 0.025, 0.3, 6), '#5c6266', { x: sx * 0.22, y: deckY + 0.95, z: cz + 0.2, rx: -0.4 }));
+  }
+  const fittings = new THREE.Mesh(merge(parts), toon(0xffffff, { vertexColors: true }));
+  fittings.receiveShadow = fittings.castShadow = true;
+  group.add(fittings);
+
+  const { motor, prop, cowlMat } = buildOutboard({ scale: 1.25 });
+  motor.position.set(0, S.rimY(0) + 0.08, -S.L / 2 - 0.08);
+  group.add(motor);
+
+  // the push pole, held while poling
+  const pole = new THREE.Group();
+  const poleMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 5.2, 6), toon('#e8c43a'));
+  poleMesh.position.y = -1.6;
+  pole.add(poleMesh);
+  const foot = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.18, 6), toon('#2b2f35'));
+  foot.position.y = -4.25;
+  foot.rotation.x = Math.PI;
+  pole.add(foot);
+  pole.visible = false;
+  group.add(pole);
+
+  return {
+    spec: S,
+    motor,
+    prop,
+    cowlMat,
+    pole,
+    platformY: platY,
+    seatLocal: new THREE.Vector3(0, deckY + 0.17, cz + 0.62),
+    // the character's origin is at its feet when standing
+    standLocal: new THREE.Vector3(0, platY + 0.03, pz + 0.15),
+    sternLocal: -S.L / 2 - 0.4,
+  };
+}
+
+const BUILDERS = { row: buildRowboat, jon: buildJonBoat, bass: buildBassBoat, skiff: buildSkiff };
 
 // ---------------------------------------------------------------------------
 
@@ -498,6 +597,10 @@ export class Boat {
     this.contact = new THREE.Vector3(); // last known direction out of a collision
     this.stuckT = 0;
     this.recoverT = 0;
+    // flats skiff: stand on the platform and pole silently
+    this.poling = false;
+    this.poleT = 0;
+    this.scrapeT = 0;
     this.anchorRope = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.6, 5), new THREE.MeshLambertMaterial({ color: '#c9b48a' }));
     this.anchorRope.visible = false;
     game.scene.add(this.group, this.anchorRope);
@@ -525,6 +628,8 @@ export class Boat {
     this.spec = this.parts.spec;
     this.oars = this.parts.oars || [];
     this.seatLocal = this.parts.seatLocal;
+    this.standLocal = this.parts.standLocal || null;
+    if (!this.standLocal) this.poling = false;
     if (this.engineColor) this.setEngineColor(this.engineColor);
   }
 
@@ -544,7 +649,19 @@ export class Boat {
   }
 
   get topSpeed() {
-    return this.kind === 'motor' ? 6 * Math.pow(this.engineHP / 5, 0.45) : 3.4;
+    // oyster-scraped hulls lose a bit of speed until they're patched up
+    const hull = 1 - 0.45 * (this.game.save?.data.hullDamage || 0);
+    return this.kind === 'motor' ? 6 * Math.pow(this.engineHP / 5, 0.45) * hull : 3.4;
+  }
+
+  get canPole() {
+    return !!this.standLocal;
+  }
+
+  setPoling(on) {
+    this.poling = on && this.canPole;
+    this.throttle = 0;
+    if (this.parts.pole) this.parts.pole.visible = this.poling;
   }
 
   setOwned(v) {
@@ -554,7 +671,7 @@ export class Boat {
 
   seatWorld(out) {
     this.group.updateMatrixWorld(true);
-    return out.copy(this.seatLocal).applyMatrix4(this.group.matrixWorld);
+    return out.copy(this.poling ? this.standLocal : this.seatLocal).applyMatrix4(this.group.matrixWorld);
   }
 
   hullPoints() {
@@ -577,10 +694,17 @@ export class Boat {
   penetration() {
     let pen = 0;
     let ex = 0, ez = 0;
+    // how much water the hull needs: a skiff floats in ankle-deep water, and a
+    // pole can push it through even skinnier spots
+    const draft = this.poling ? 0.1 : this.spec.draft ?? 0.4;
+    this.onOysters = false;
     for (const p of this.hullPoints()) {
       let hit = 0;
       const d = AREA.waterDepthAt(p.x, p.z);
-      if (d < 0.4) hit = 0.4 - d + 0.05;
+      if (d < draft) {
+        hit = draft - d + 0.05;
+        if (AREA.oysterAt?.(p.x, p.z)) this.onOysters = true;
+      }
       if (AREA.dockSolids.some((s) => p.x > s.minX && p.x < s.maxX && p.z > s.minZ && p.z < s.maxZ)) hit += 0.5;
       if (hit > 0) {
         pen += hit;
@@ -598,14 +722,21 @@ export class Boat {
     if (!this.owned) return;
     const throttle = drive ? drive.throttle : 0;
     const turn = drive ? drive.turn : 0;
-    if (this.kind === 'motor') this.driveMotor(dt, throttle, turn, !!drive);
+    if (this.poling) this.drivePole(dt, throttle, turn, !!drive);
+    else if (this.kind === 'motor') this.driveMotor(dt, throttle, turn, !!drive);
     else this.driveOars(dt, throttle, turn);
+    this.scrapeT = Math.max(0, this.scrapeT - dt);
 
     // the river pushes you downstream while you're aboard; an anchor holds you still
     if (AREA.currentAt && drive && !this.anchored) {
       const c = AREA.currentAt(this.pos.x, this.pos.z);
       this.drift.x = damp(this.drift.x, c.x, 1.5, dt);
       this.drift.z = damp(this.drift.z, c.z, 1.5, dt);
+    } else if (AREA.tideFlowAt && drive && this.speedAbs < 2) {
+      // the tide nudges a drifting or poling boat along the creeks
+      const c = AREA.tideFlowAt(this.pos.x, this.pos.z);
+      this.drift.x = damp(this.drift.x, c.x, 0.8, dt);
+      this.drift.z = damp(this.drift.z, c.z, 0.8, dt);
     } else {
       this.drift.x = damp(this.drift.x, 0, 3, dt);
       this.drift.z = damp(this.drift.z, 0, 3, dt);
@@ -632,6 +763,7 @@ export class Boat {
 
     if (this.kind === 'motor') this.animateMotor(dt, t);
     else this.animateOars();
+    if (this.parts.pole) this.animatePole(dt);
 
     // anchor line off the bow
     this.anchorRope.visible = this.anchored;
@@ -714,19 +846,23 @@ export class Boat {
         this.game.audio.bump(Math.min(1, Math.abs(this.speed) / 6));
         this.game.cam.addShake(Math.min(0.7, 0.15 + Math.abs(this.speed) * 0.06));
       }
+      // oyster bars chew up a hull that hits them under power
+      if (aboard && this.onOysters && Math.abs(this.speed) > 1.4 && this.scrapeT <= 0) this.scrapeOysters(Math.abs(this.speed));
       this.speed *= -0.25;
     }
 
     const moved = Math.hypot(this.pos.x - oldX, this.pos.z - oldZ);
     const stuck = hit && moved < 0.3 * dt + 0.002 && Math.abs(this.heading - oldH) < 0.2 * dt;
     this.stuckT = stuck ? this.stuckT + dt : Math.max(0, this.stuckT - dt);
-    // only rivers need rescuing: elsewhere there's no current pinning you, so you can just back off
+    // rivers pin you against rocks, and a falling tide can leave you high and dry:
+    // both get rescued. Elsewhere you can just back off.
     if (aboard && AREA.currentAt && this.stuckT > 0.6) this.startRecovery();
+    else if (aboard && AREA.tideFlowAt && this.stuckT > 1.6) this.startRecovery('Aground! Pushing off toward deeper water...');
   }
 
   // Find the nearest spot where the hull sits clear, pointing up or down river,
   // with open water just downstream so the current can carry you on. Then glide there.
-  startRecovery() {
+  startRecovery(msg = 'Hung up on the rocks. Swinging the bow round...') {
     const c = AREA.currentAt ? AREA.currentAt(this.pos.x, this.pos.z) : { x: 0, z: 0 };
     const cl = Math.hypot(c.x, c.z);
     const wrap = (a) => ((a - this.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -768,7 +904,7 @@ export class Boat {
     this.drift.set(0, 0, 0);
     this.speed = 0;
     this.angVel = 0;
-    this.game.ui.toast('Hung up on the rocks. Swinging the bow round...', 'info', 1600);
+    this.game.ui.toast(msg, 'info', 1600);
   }
 
   // Ease toward the clear spot, swinging the bow round as we go. The hull is
@@ -822,6 +958,56 @@ export class Boat {
     const load = Math.abs(this.throttle);
     this.rpm = damp(this.rpm, aboard ? 0.18 + load * 0.62 + Math.min(0.2, this.speedAbs / vmax * 0.2) : 0, 4, dt);
     if (aboard) this.game.audio.setEngine(this.rpm, load, this.engineHP);
+  }
+
+  // Push pole: slow, silent strokes. W/S push and back, A/D swing the stern.
+  drivePole(dt, throttle, turn, aboard) {
+    this.rpm = damp(this.rpm, 0, 4, dt);
+    this.throttle = 0;
+    const active = Math.abs(throttle) > 0 || Math.abs(turn) > 0;
+    if (active && aboard) {
+      const prev = this.poleT;
+      this.poleT += dt * 0.75;
+      // the push happens in the middle of each stroke
+      const ph = (this.poleT % 1);
+      const push = ph > 0.15 && ph < 0.65 ? Math.sin(((ph - 0.15) / 0.5) * Math.PI) : 0;
+      this.speed += throttle * push * 1.5 * dt;
+      this.angVel += -turn * push * 1.1 * dt;
+      if (Math.floor(prev) !== Math.floor(this.poleT)) this.poleSplash();
+    }
+    this.speed *= Math.exp(-0.35 * dt);
+    this.angVel *= Math.exp(-1.8 * dt);
+    this.speed = clamp(this.speed, -0.6, 1.5);
+  }
+
+  poleSplash() {
+    const { world, audio } = this.game;
+    audio.oar();
+    const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+    const back = this.parts.sternLocal - 0.6;
+    world.water.addRipple(this.pos.x + fx * back + fz * 0.4, this.pos.z + fz * back - fx * 0.4, 0.45);
+  }
+
+  animatePole() {
+    const pole = this.parts.pole;
+    if (!this.poling) return;
+    const ph = this.poleT % 1;
+    // plant behind the stern, push, lift and recover forward
+    const reach = Math.sin(ph * Math.PI * 2);
+    pole.position.set(0.35, this.parts.platformY + 1.45, this.standLocal.z + 0.1);
+    pole.rotation.set(-0.35 - reach * 0.28, 0, -0.12);
+  }
+
+  scrapeOysters(speed) {
+    const s = this.game.save.data;
+    const dmg = Math.min(0.25, 0.04 + speed * 0.012);
+    s.hullDamage = Math.min(0.9, (s.hullDamage || 0) + dmg);
+    this.scrapeT = 1.5;
+    this.game.audio.snap();
+    this.game.cam.addShake(0.6);
+    this.game.world.particles.splash(this.pos.x, this.pos.z, 0.8);
+    this.game.ui.toast(`CRUNCH! Oysters gouged the hull (${Math.round(s.hullDamage * 100)}% damage). Dot can patch it.`, 'bad', 3200);
+    this.game.save.write();
   }
 
   animateOars() {

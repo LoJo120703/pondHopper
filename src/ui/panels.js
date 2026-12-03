@@ -1,10 +1,10 @@
 import { GEAR, SLOTS, GEAR_BY_ID, gearStat } from '../data/gear.js';
-import { POND_FISH, LAKE_FISH, RIVER_FISH, RARITIES } from '../data/fish.js';
+import { POND_FISH, LAKE_FISH, RIVER_FISH, COAST_FISH, RARITIES } from '../data/fish.js';
 import { AREAS, AREA_BY_ID } from '../data/areas.js';
 import { AREA } from '../world/area.js';
 import { gearSVG, fishSVG, coinSVG, stars } from './icons.js';
 
-const AREA_FISH = { pond: POND_FISH, lake: LAKE_FISH, river: RIVER_FISH };
+const AREA_FISH = { pond: POND_FISH, lake: LAKE_FISH, river: RIVER_FISH, coast: COAST_FISH };
 
 function el(html) {
   const t = document.createElement('template');
@@ -95,8 +95,14 @@ export class Panels {
       <div class="shop-gil"><div class="gil-face">${keeper.face()}</div><div class="bubble">${this.gilLine}</div>
         <div class="money pill big">${coinSVG}<span>$${s.money.toLocaleString()}</span></div></div>
       <div class="tabs">${slots.map((t) => `<button class="tab ${t.key === this.shopTab ? 'on' : ''}" data-tab="${t.key}">${gearSVG(t.key, '#3f9aa0', 26)}<span>${t.label}</span></button>`).join('')}</div>
+      ${keeper.services ? this.services() : ''}
       <div class="items scrollable"></div>
     </div>`);
+    body.querySelectorAll('[data-svc]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.svc === 'rinse') g.rinseReels();
+      else g.repairHull();
+      this.render();
+    }));
     body.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
       this.shopTab = b.dataset.tab;
       g.audio.ui('tap');
@@ -151,6 +157,24 @@ export class Panels {
       list.appendChild(card);
     });
     return this.frame(keeper.title, 'shop-panel', body);
+  }
+
+  // Dot's counter: rinse salty reels, patch oyster-scraped hulls
+  services() {
+    const g = this.game;
+    const s = g.save.data;
+    const rinse = g.rinseCost(), repair = g.repairCost();
+    const worst = Object.entries(s.corrosion || {}).sort((a, b) => b[1] - a[1])[0];
+    const rinseBtn = rinse
+      ? `<button class="buy svc" data-svc="rinse" ${s.money < rinse ? 'disabled' : ''}>Rinse reels <b>$${rinse}</b></button>`
+      : '<button class="buy equipped svc" disabled>Reels are clean ✓</button>';
+    const repairBtn = repair
+      ? `<button class="buy svc" data-svc="repair" ${s.money < repair ? 'disabled' : ''}>Patch hull <b>$${repair.toLocaleString()}</b></button>`
+      : '<button class="buy equipped svc" disabled>Hull is sound ✓</button>';
+    return `<div class="services">
+      <div class="svc-row"><span>${worst && worst[1] > 0 ? `Salt in your ${GEAR_BY_ID[worst[0]]?.name || 'reel'}: ${Math.round(worst[1] * 100)}%` : 'Freshwater reels pick up salt with every cast.'}</span>${rinseBtn}</div>
+      <div class="svc-row"><span>${s.hullDamage ? `Hull damage: ${Math.round(s.hullDamage * 100)}% (slower top speed)` : 'Oyster bars bite hulls that run over them.'}</span>${repairBtn}</div>
+    </div>`;
   }
 
   // ---------- tackle box ----------
@@ -253,6 +277,7 @@ export class Panels {
       let action;
       if (here) action = '<button class="buy equipped" disabled>You are here</button>';
       else if (unlocked && a.playable) action = `<button class="buy" data-act="travel">Travel to ${a.name}</button>`;
+      else if (s.dev && a.playable) action = `<button class="buy" data-act="travel">Dev: travel to ${a.name}</button>`;
       else if (a.secret) action = '<button class="buy" disabled>???</button>';
       else if (!a.playable) action = '<button class="buy" disabled>Coming in a future update</button>';
       else if (status.ok) action = `<button class="buy" data-act="unlock">Buy permit · $${a.fee.toLocaleString()}</button>`;
@@ -392,7 +417,20 @@ function slider(k, label, v) {
 }
 
 // a representative fish for each area's requirement icon
-const FISH_BY_AREA_ICON = { pond: POND_FISH[0], lake: LAKE_FISH[3], river: RIVER_FISH[2] };
+const FISH_BY_AREA_ICON = { pond: POND_FISH[0], lake: LAKE_FISH[3], river: RIVER_FISH[2], coast: COAST_FISH[2] };
+
+const COAST_HINTS = {
+  speckledtrout: 'Grass flats and creek mouths. A popping cork is magic.',
+  ladyfish: 'Blitzing in the channel and out on the bay.',
+  redfish: 'Tails in the flooded grass at high tide. Cast ahead of the tail.',
+  flounder: 'Lies in the sand at the creek mouths. Bounce a jig past it.',
+  sheepshead: "Oyster bars and the pilings under Dot's deck. Bring fiddler crabs.",
+  blackdrum: 'Roots around the oyster bars and the deep creek bends.',
+  spanishmack: 'Out in the channel and the open bay. Fast and toothy.',
+  jack: 'Roaming packs on the flats and in the bay.',
+  bonnethead: 'Cruises the flats with its fin out. Sight-cast a crab fly.',
+  copperback: 'Tails on the flats at dawn on a high tide. Gold spoon or crab fly, cast ahead of him.',
+};
 
 const RIVER_HINTS = {
   creekchub: 'Everywhere in the slow water by the mill.',
@@ -420,6 +458,7 @@ const LAKE_HINTS = {
 };
 
 function hintFor(f) {
+  if (COAST_HINTS[f.id]) return COAST_HINTS[f.id];
   if (RIVER_HINTS[f.id]) return RIVER_HINTS[f.id];
   if (LAKE_HINTS[f.id] && AREA_FISH.lake.includes(f)) return LAKE_HINTS[f.id];
   const r = f.rarity;
@@ -471,6 +510,21 @@ function wrenFace() {
   </svg>`;
 }
 
+function dotFace() {
+  return `<svg viewBox="0 0 80 80" width="64" height="64" aria-hidden="true">
+    <path d="M16 46 Q12 70 26 72 L54 72 Q68 70 64 46 Z" fill="#e8e6e0" stroke="#4a3626" stroke-width="3"/>
+    <circle cx="40" cy="45" r="23" fill="#c98a64" stroke="#4a3626" stroke-width="3"/>
+    <path d="M8 32 Q40 26 72 32 L68 38 L12 38 Z" fill="#f4f1e8" stroke="#4a3626" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M20 32 Q22 12 40 12 Q58 12 60 32 Z" fill="#f4f1e8" stroke="#4a3626" stroke-width="3"/>
+    <path d="M21 29 L59 29" stroke="#2f7a8a" stroke-width="4"/>
+    <g fill="none" stroke="#4a3626" stroke-width="2.5"><circle cx="31" cy="46" r="6.5" fill="#bfe6ff" fill-opacity="0.35"/><circle cx="49" cy="46" r="6.5" fill="#bfe6ff" fill-opacity="0.35"/><path d="M37.5 46 h5"/></g>
+    <circle cx="31" cy="46" r="2.5" fill="#1d1a18"/><circle cx="49" cy="46" r="2.5" fill="#1d1a18"/>
+    <ellipse cx="26" cy="56" rx="4" ry="2.5" fill="#e8786a" opacity="0.6"/><ellipse cx="54" cy="56" rx="4" ry="2.5" fill="#e8786a" opacity="0.6"/>
+    <path d="M32 59 Q40 66 48 59" stroke="#4a3626" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <circle cx="17" cy="50" r="3" fill="#f2b134" stroke="#4a3626" stroke-width="1.5"/>
+  </svg>`;
+}
+
 const SHOPKEEPERS = {
   gil: { title: "Gil's Bait & Tackle", short: "Gil's", slots: ['rod', 'reel', 'line', 'lure', 'boat'], face: gilFace, lines: GIL_LINES },
   bea: {
@@ -486,6 +540,23 @@ const SHOPKEEPERS = {
       'Those red and green buoys mark the deep channel.',
       "Old Mirra's been sinking boats since before I had a license.",
       'Jerkbaits for the toothy ones. Trust me.',
+    ],
+  },
+  dot: {
+    title: "Dot's Fish Camp",
+    short: "Dot's",
+    slots: ['rod', 'reel', 'line', 'lure', 'boat', 'engine'],
+    alsoSells: { boat: 'bea', engine: 'bea' },
+    services: true,
+    face: dotFace,
+    lines: [
+      "Hey, sugar! Welcome to Dot's. Live shrimp's in the well.",
+      'Everything out here runs on the tide. Learn it, love it.',
+      "Lead a tailing red by a few feet. Hit him on the head and he's gone.",
+      "Run that motor over the flats and you'll scare every fish to Apalach.",
+      'Them oysters will eat a hull for breakfast. And your line for lunch.',
+      "Rinse your freshwater reels, hon. Salt eats 'em alive.",
+      'Old Copperback tails at first light on a big flood. Gold spoon. Trust me.',
     ],
   },
   wren: {

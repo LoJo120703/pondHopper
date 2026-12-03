@@ -186,7 +186,63 @@ export const RIVER_FISH = [
   },
 ];
 
-export const FISH_BY_ID = Object.fromEntries([...POND_FISH, ...LAKE_FISH, ...RIVER_FISH].map((f) => [f.id, f]));
+// Saltmarsh Coast. Salt fish pull hard and run for the oysters.
+// sight = shows itself on the flats (can be sight-cast); sightOnly = can't be caught blind.
+const COAST_FIGHT = { bpmAdd: 16, staminaMul: 1.35, missMul: 1.55, runAdd: 0.08 };
+export const COAST_FISH = [
+  {
+    id: 'speckledtrout', name: 'Speckled Trout', rarity: 'common', value: 42, lbs: [0.8, 5], size: 0.62, shape: 'trout',
+    colors: { back: '#5a6a6e', side: '#c9d2cc', belly: '#f4f4ee', fin: '#c9b87a', accent: '#1d2226' }, pattern: 'trout-spots',
+    blurb: 'Silver and freckled, with a pair of vampire fangs. Loves a popping cork over the grass.', fight: { ...COAST_FIGHT, doubles: 0.25 },
+  },
+  {
+    id: 'ladyfish', name: 'Ladyfish', rarity: 'common', value: 36, lbs: [0.5, 3], size: 0.6, shape: 'mackerel',
+    colors: { back: '#6a8a96', side: '#e6edf0', belly: '#fafcfc', fin: '#c9d6da', accent: '#9ab0b8' }, pattern: 'none',
+    blurb: 'The poor man\'s tarpon. Jumps, cartwheels and throws the hook out of spite.', fight: { ...COAST_FIGHT, doubles: 0.35, runAdd: 0.18 },
+  },
+  {
+    id: 'redfish', name: 'Redfish', rarity: 'uncommon', value: 88, lbs: [3, 14], size: 0.78, shape: 'drum', sight: true,
+    colors: { back: '#8a5a3a', side: '#d98a4a', belly: '#f4e6d0', fin: '#c9784a', accent: '#1d1612' }, pattern: 'tailspot',
+    blurb: 'Copper-bronze with a black spot on the tail. Tails in the grass on a flooding tide, pushing for crabs.', fight: { ...COAST_FIGHT, holds: 0.3, runAdd: 0.12 },
+  },
+  {
+    id: 'flounder', name: 'Southern Flounder', rarity: 'uncommon', value: 76, lbs: [1, 8], size: 0.62, shape: 'flounder',
+    colors: { back: '#7a6a4e', side: '#9a8a68', belly: '#f2efe4', fin: '#8a7a5a', accent: '#4a3f2e' }, pattern: 'mottled',
+    blurb: 'A pancake with both eyes on top. Lies in the sand at creek mouths and ambushes anything that drifts by.', fight: { ...COAST_FIGHT, holds: 0.4 },
+  },
+  {
+    id: 'sheepshead', name: 'Sheepshead', rarity: 'uncommon', value: 82, lbs: [1, 9], size: 0.6, shape: 'panfish', sight: true,
+    colors: { back: '#6a6e6a', side: '#dcdcd4', belly: '#f2f2ec', fin: '#5a5e5a', accent: '#1d1f1d' }, pattern: 'bars',
+    blurb: 'The convict fish. Human teeth, a striped suit, and a taste for barnacles on old pilings.', fight: { ...COAST_FIGHT, doubles: 0.3 },
+  },
+  {
+    id: 'blackdrum', name: 'Black Drum', rarity: 'rare', value: 165, lbs: [5, 40], size: 0.95, shape: 'drum', sight: true,
+    colors: { back: '#3a3a3e', side: '#7a7a7e', belly: '#d8d8d2', fin: '#2f2f33', accent: '#26262a' }, pattern: 'bars-faint',
+    blurb: 'Grunts like a frog when you land it. Roots for crabs on the oyster bars with its chin whiskers.', fight: { ...COAST_FIGHT, holds: 0.45, staminaMul: 1.5 },
+  },
+  {
+    id: 'spanishmack', name: 'Spanish Mackerel', rarity: 'rare', value: 150, lbs: [1, 7], size: 0.78, shape: 'mackerel',
+    colors: { back: '#3a6a8a', side: '#dfe6ea', belly: '#f8fafa', fin: '#8aa0aa', accent: '#f2c94a' }, pattern: 'pale-spots',
+    blurb: 'A torpedo with gold polka dots and a mouthful of razors. Blitzes bait in the channel.', fight: { ...COAST_FIGHT, doubles: 0.45, runAdd: 0.18, bpmAdd: 22 },
+  },
+  {
+    id: 'jack', name: 'Jack Crevalle', rarity: 'epic', value: 380, lbs: [6, 30], size: 1.0, shape: 'jack',
+    colors: { back: '#4a5a4a', side: '#c9ccb4', belly: '#f2eed6', fin: '#e8c43a', accent: '#2a302a' }, pattern: 'none',
+    blurb: 'Pure muscle in a bad mood. Hunts in packs and never, ever gives up.', fight: { ...COAST_FIGHT, holds: 0.4, doubles: 0.3, missMul: 1.85, staminaMul: 1.5 },
+  },
+  {
+    id: 'bonnethead', name: 'Bonnethead Shark', rarity: 'epic', value: 420, lbs: [5, 20], size: 1.05, shape: 'shark', sight: true,
+    colors: { back: '#6a7480', side: '#9aa4ae', belly: '#eceeee', fin: '#5f6874', accent: '#4a525c' }, pattern: 'none',
+    blurb: 'A little shovel-headed shark that cruises the flats with its fin out. Eats crabs, and, surprisingly, seagrass.', fight: { ...COAST_FIGHT, holds: 0.45, runAdd: 0.15, missMul: 1.8 },
+  },
+  {
+    id: 'copperback', name: 'Old Copperback', rarity: 'legendary', value: 2600, lbs: [38, 52], size: 1.6, shape: 'drum', sight: true, sightOnly: true,
+    colors: { back: '#6a3f22', side: '#c9783a', belly: '#f2dcc0', fin: '#a85a2e', accent: '#140e0a' }, pattern: 'tailspots',
+    blurb: "Marsh legend. A bull red with a tail full of spots. Dot says he only tails at dawn on a flood tide, and he won't look at anything but gold or a crab.", fight: { ...COAST_FIGHT, holds: 0.5, doubles: 0.35, missMul: 1.75, staminaMul: 1.55 },
+  },
+];
+
+export const FISH_BY_ID = Object.fromEntries([...POND_FISH, ...LAKE_FISH, ...RIVER_FISH, ...COAST_FISH].map((f) => [f.id, f]));
 
 // out = metres from shore at the bobber. hotspot adds a rare-leaning boost.
 export function pickFish(out, lure, hotspot, night = false, rng = Math.random) {

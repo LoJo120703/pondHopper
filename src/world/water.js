@@ -45,13 +45,15 @@ function bakeRiverTextures(sample, minX, minZ, size, RES) {
   return { depth: tex(depthData, THREE.RedFormat), flow: tex(flowData, THREE.RGBAFormat) };
 }
 
-function bakeDepthTexture(heightAt, minX, minZ, size, RES) {
+// bias: metres added before encoding, so ground a little above the water still
+// has a (negative) depth the shader can bring back as the tide comes in.
+function bakeDepthTexture(heightAt, minX, minZ, size, RES, bias = 0) {
   const data = new Uint8Array(RES * RES);
   for (let j = 0; j < RES; j++) {
     for (let i = 0; i < RES; i++) {
       const x = minX + ((i + 0.5) / RES) * size;
       const z = minZ + ((j + 0.5) / RES) * size;
-      const depth = Math.min(MAX_DEPTH, Math.max(0, WATER_LEVEL - heightAt(x, z)));
+      const depth = Math.min(MAX_DEPTH, Math.max(0, WATER_LEVEL - heightAt(x, z) + bias));
       // sqrt encoding keeps precision in the shallows where the foam lives
       data[j * RES + i] = Math.round(Math.sqrt(depth / MAX_DEPTH) * 255);
     }
@@ -99,6 +101,9 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uHoles[5];
   uniform sampler2D uFlow;
   uniform float uFlowOn;
+  uniform float uDepthBias;
+  uniform float uTide;
+  uniform float uFlats;
   varying vec3 vWorld;
   #include <common>
   #include <fog_pars_fragment>
@@ -158,7 +163,7 @@ const fragmentShader = /* glsl */ `
     float t = uTime;
     vec2 uv = (p - uBoundsMin) / uBoundsSize;
     float enc = texture2D(uDepth, uv).r;
-    float depth = enc * enc * 16.0;
+    float depth = max(0.0, enc * enc * 16.0 - uDepthBias + uTide);
     gFlow = uFlowOn > 0.5 ? (texture2D(uFlow, uv).rg * 2.0 - 1.0) * 4.0 : vec2(0.0);
     float spd = length(gFlow);
     gPh0 = fract(t / 3.0);
@@ -231,7 +236,8 @@ const fragmentShader = /* glsl */ `
     float wave = 0.28 + 0.09 * sin(t * 1.2 + fn * 5.0);
     float band = (1.0 - smoothstep(0.025, 0.05, abs(depth - wave))) * step(0.42, fn);
     // rivers have long knee-deep bars, where a lapping band would blotch everything
-    float foam = max(shoreFoam, band * 0.8 * (1.0 - 0.75 * uFlowOn));
+    // (so do the wide tidal flats)
+    float foam = max(shoreFoam, band * 0.8 * (1.0 - 0.75 * max(uFlowOn, uFlats)));
     if (uFlowOn > 0.5 && spd > 0.6) {
       // white streaks stretched along the current, and churn over shallow rocks
       vec2 dir = gFlow / spd;
@@ -281,6 +287,9 @@ export function createWater(palette, sunDir, bounds) {
       uHoles: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector3(0, 0, 0.001)) },
       uFlow: { value: null },
       uFlowOn: { value: 0 },
+      uDepthBias: { value: bounds.depthBias || 0 },
+      uTide: { value: 0 },
+      uFlats: { value: bounds.depthBias ? 1 : 0 },
     },
   ]);
   uniforms.uTime = sharedUniforms.uTime;
@@ -290,7 +299,7 @@ export function createWater(palette, sunDir, bounds) {
     uniforms.uFlow.value = baked.flow;
     uniforms.uFlowOn.value = 1;
   } else {
-    uniforms.uDepth.value = bakeDepthTexture(heightAt, minX, minZ, size, res);
+    uniforms.uDepth.value = bakeDepthTexture(heightAt, minX, minZ, size, res, bounds.depthBias || 0);
     // still bind something so the sampler is valid
     uniforms.uFlow.value = new THREE.DataTexture(new Uint8Array([128, 128, 0, 255]), 1, 1, THREE.RGBAFormat);
     uniforms.uFlow.value.needsUpdate = true;

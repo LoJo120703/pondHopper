@@ -22,9 +22,9 @@ import { Panels } from './ui/panels.js';
 import { Tutorial } from './ui/tutorial.js';
 import { applyUiScale } from './ui/scale.js';
 import { GEAR, GEAR_BY_ID, bestEngineFor, motorSpeed } from './data/gear.js';
-import { FISH_BY_ID, POND_FISH, LAKE_FISH, RIVER_FISH } from './data/fish.js';
+import { FISH_BY_ID, POND_FISH, LAKE_FISH, RIVER_FISH, COAST_FISH } from './data/fish.js';
 
-const AREA_FISH = { pond: POND_FISH, lake: LAKE_FISH, river: RIVER_FISH };
+const AREA_FISH = { pond: POND_FISH, lake: LAKE_FISH, river: RIVER_FISH, coast: COAST_FISH };
 import { AREA_BY_ID } from './data/areas.js';
 import { DAY_LENGTH, isNight } from './world/daycycle.js';
 
@@ -68,7 +68,8 @@ class Game {
     this.save = new Save();
     const s = this.save.data;
     // boot into the saved area (falls back to the pond if something's off)
-    const areaId = PLAYABLE_AREAS[s.currentArea] && s.unlockedAreas.includes(s.currentArea) ? s.currentArea : 'pond';
+    // (dev mode can visit any playable area, unlocked or not)
+    const areaId = PLAYABLE_AREAS[s.currentArea] && (s.unlockedAreas.includes(s.currentArea) || s.dev) ? s.currentArea : 'pond';
     s.currentArea = areaId;
     setArea(PLAYABLE_AREAS[areaId]);
 
@@ -173,7 +174,47 @@ class Game {
 
   gear() {
     const e = this.save.data.equipped;
-    return { rod: GEAR_BY_ID[e.rod], reel: GEAR_BY_ID[e.reel], line: GEAR_BY_ID[e.line], lure: GEAR_BY_ID[e.lure] };
+    let reel = GEAR_BY_ID[e.reel];
+    // salt-crusted freshwater reels lose some of their timing window
+    const rust = this.save.data.corrosion?.[reel.id] || 0;
+    if (rust > 0) reel = { ...reel, window: reel.window * (1 - 0.35 * rust), corrosion: rust };
+    return { rod: GEAR_BY_ID[e.rod], reel, line: GEAR_BY_ID[e.line], lure: GEAR_BY_ID[e.lure] };
+  }
+
+  // Dot's services: rinse the salt out of every reel, and patch an oyster-scraped hull
+  rinseCost() {
+    const c = this.save.data.corrosion || {};
+    const total = Object.values(c).reduce((a, b) => a + b, 0);
+    return total > 0.001 ? Math.max(20, Math.round(total * 60)) : 0;
+  }
+
+  rinseReels() {
+    const s = this.save.data;
+    const cost = this.rinseCost();
+    if (!cost || s.money < cost) return this.audio.ui('deny');
+    s.money -= cost;
+    s.corrosion = {};
+    this.save.write();
+    this.ui.setMoney(s.money);
+    this.applyGear();
+    this.audio.ui('buy');
+    this.ui.toast('Reels rinsed and oiled. Smooth as new!', 'good', 2200);
+  }
+
+  repairCost() {
+    return Math.round((this.save.data.hullDamage || 0) * 1500);
+  }
+
+  repairHull() {
+    const s = this.save.data;
+    const cost = this.repairCost();
+    if (!cost || s.money < cost) return this.audio.ui('deny');
+    s.money -= cost;
+    s.hullDamage = 0;
+    this.save.write();
+    this.ui.setMoney(s.money);
+    this.audio.ui('buy');
+    this.ui.toast('Hull patched with fresh gelcoat. Full speed again!', 'good', 2200);
   }
 
   uiBlocking() {
@@ -200,7 +241,9 @@ class Game {
   boatItem() {
     const owned = this.save.data.boats;
     if (AREA.boatKind === 'row') return owned.includes('boat_rowboat') ? GEAR_BY_ID.boat_rowboat : null;
-    return GEAR.boat.filter((b) => b.kind === 'motor' && owned.includes(b.id)).sort((a, b) => b.maxHP - a.maxHP)[0] || null;
+    if (AREA.preferBoat && owned.includes(AREA.preferBoat)) return GEAR_BY_ID[AREA.preferBoat];
+    // some boats (the flats skiff) never leave their home water
+    return GEAR.boat.filter((b) => b.kind === 'motor' && owned.includes(b.id) && (!b.home || b.home === AREA.id)).sort((a, b) => b.maxHP - a.maxHP)[0] || null;
   }
 
   refreshBoat() {
@@ -330,7 +373,7 @@ class Game {
   }
 
   openMap() {
-    if (!this.save.data.boats.length) {
+    if (!this.save.data.boats.length && !this.save.data.dev) {
       this.ui.toast('Buy a rowboat from Gil to open the map', 'warn', 2200);
       this.audio.ui('deny');
       return;
@@ -378,7 +421,7 @@ class Game {
 
   travel(id) {
     const s = this.save.data;
-    if (id === s.currentArea || !s.unlockedAreas.includes(id) || !PLAYABLE_AREAS[id]) return;
+    if (id === s.currentArea || !(s.unlockedAreas.includes(id) || s.dev) || !PLAYABLE_AREAS[id]) return;
     s.currentArea = id;
     s.timeOfDay = this.dayT;
     this.save.write();
@@ -398,11 +441,21 @@ class Game {
 
   onBoarded() {
     this.cam.mode = 'boat';
-    this.ui.setHint(this.boat.kind === 'motor' ? (AREA.currentAt ? 'river' : 'motor') : 'boat');
-    if (this.boat.kind === 'motor') {
+    this.ui.setHint(this.boatHint());
+    if (this.boat.canPole && AREA.tideFlowAt) {
+      if (!this.boat.poling) this.audio.engineStart();
+      this.ui.toast(`W throttle · A/D steer · ${this.boat.engineHP} HP · R to pole silently`, 'info', 3200);
+    } else if (this.boat.kind === 'motor') {
       this.audio.engineStart();
       this.ui.toast(`W throttle · S reverse · A/D steer · ${this.boat.engineHP} HP${AREA.currentAt ? ' · R anchor' : ''}`, 'info', 3000);
     } else this.ui.toast('W/S to row, A/D to turn. Stop rowing to cast!', 'info', 3000);
+  }
+
+  boatHint() {
+    const boat = this.boat;
+    if (boat.poling) return 'pole';
+    if (boat.canPole && AREA.tideFlowAt) return 'skiff';
+    return boat.kind === 'motor' ? (AREA.currentAt ? 'river' : 'motor') : 'boat';
   }
 
   onLeftBoat() {
@@ -443,6 +496,10 @@ class Game {
       } else if (AREA.id === 'river') {
         setTimeout(() => this.ui.toast("Welcome to Bramble River! Wren's Fly Shop is in the old mill.", 'info', 4500), 1200);
         setTimeout(() => this.ui.toast('Motor upriver against the current and wade the gravel bars (F) for trout.', 'info', 5000), 4200);
+      } else if (AREA.id === 'coast') {
+        setTimeout(() => this.ui.toast("Welcome to the Saltmarsh Coast! Dot's Fish Camp sells salt gear and the Flats Skiff.", 'info', 4800), 1200);
+        setTimeout(() => this.ui.toast('Watch the tide gauge: high water floods the grass, low water drains the creeks.', 'info', 5000), 4600);
+        setTimeout(() => this.ui.toast('See a tail or a wake? Cast a few metres AHEAD of the fish, not on it.', 'info', 5000), 8200);
       }
       this.save.write();
     } else if (arrived) {
@@ -502,6 +559,7 @@ class Game {
             boat.speed = 0;
             boat.throttle = 0;
             boat.setAnchor(false);
+            boat.setPoling(false);
             player.leaveBoat(near.point);
           };
         } else if (wade) {
@@ -518,6 +576,15 @@ class Game {
           };
         }
       }
+    }
+    // flats skiff: climb up on the platform and pole, or sit back down at the motor
+    if (player.mode === 'boat' && boat.canPole && AREA.tideFlowAt && input.hit('KeyR') && fishing.state === 'idle') {
+      boat.setPoling(!boat.poling);
+      boat.speed *= 0.4;
+      this.audio.ui('tap');
+      ui.setHint(boat.poling ? 'pole' : 'skiff');
+      this._hint = null;
+      ui.toast(boat.poling ? 'Up on the platform. Pole quietly with W/S, A/D to swing. Fish won\'t hear you.' : 'Back on the motor. Mind the shallows and the oysters!', 'info', 2400);
     }
     // drop or lift the anchor in the current
     if (player.mode === 'boat' && boat.kind === 'motor' && AREA.currentAt && input.hit('KeyR')) {
@@ -599,7 +666,7 @@ class Game {
     fishing.update(dt, t);
     this.tutorial.update(dt);
 
-    const hintMode = fishing.state === 'reeling' ? 'reel' : fishing.state === 'charging' && fishing.flyCast ? 'flycast' : ['waiting', 'nibble', 'bite'].includes(fishing.state) ? (fishing.topwater ? 'topwater' : 'wait') : inBoat ? (boat.kind === 'motor' ? (AREA.currentAt ? 'river' : 'motor') : 'boat') : 'foot';
+    const hintMode = fishing.state === 'reeling' ? 'reel' : fishing.state === 'charging' && fishing.flyCast ? 'flycast' : ['waiting', 'nibble', 'bite'].includes(fishing.state) ? (fishing.topwater ? 'topwater' : 'wait') : inBoat ? this.boatHint() : 'foot';
     if (hintMode !== this._hint) {
       this._hint = hintMode;
       this.ui.setHint(hintMode);
@@ -626,7 +693,7 @@ class Game {
     // zone + speed readouts
     const zone = AREA.zoneAt(inBoat ? boat.pos.x : fishing.state !== 'idle' ? fishing.bobPos.x : player.pos.x, inBoat ? boat.pos.z : fishing.state !== 'idle' ? fishing.bobPos.z : player.pos.z);
     this.ui.setArea(AREA.name, zone?.name);
-    this.ui.setSpeed(inBoat && boat.kind === 'motor' ? { speed: boat.speedAbs, hp: boat.engineHP, top: boat.topSpeed } : null);
+    this.ui.setSpeed(inBoat && boat.kind === 'motor' && !boat.poling ? { speed: boat.speedAbs, hp: boat.engineHP, top: boat.topSpeed } : null);
     this.dev.update();
     this.ui.update(dt);
     this.audio.updateAmbience(dt);

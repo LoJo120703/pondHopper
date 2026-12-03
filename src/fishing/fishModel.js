@@ -12,6 +12,11 @@ const SHAPES = {
   trout: { w: 0.13, h: 0.2, headZ: 0.27, tail: 0.3, dorsal: 0.15, adipose: true },
   pike: { w: 0.11, h: 0.15, headZ: 0.3, tail: 0.28, dorsal: 0.13, bigMouth: true },
   sturgeon: { w: 0.12, h: 0.13, headZ: 0.3, tail: 0.36, dorsal: 0.1, whiskers: true, flatHead: true },
+  drum: { w: 0.15, h: 0.24, headZ: 0.26, tail: 0.3, dorsal: 0.2 },
+  flounder: { w: 0.05, h: 0.4, headZ: 0.22, tail: 0.24, dorsal: 0.1 },
+  jack: { w: 0.14, h: 0.33, headZ: 0.24, tail: 0.38, dorsal: 0.16, forked: true },
+  mackerel: { w: 0.1, h: 0.16, headZ: 0.3, tail: 0.34, dorsal: 0.12, forked: true },
+  shark: { w: 0.13, h: 0.14, headZ: 0.3, tail: 0.4, dorsal: 0.34, flatHead: true, shark: true },
 };
 
 function bodyColor(sp, x, y, z, out) {
@@ -73,6 +78,17 @@ function bodyColor(sp, x, y, z, out) {
     case 'scutes':
       if ((Math.abs(ny - 0.55) < 0.08 || Math.abs(ny + 0.05) < 0.06) && Math.sin(z * 40) > 0) out.lerp(accent, 0.8);
       break;
+    case 'tailspot':
+    case 'tailspots': {
+      // a redfish's black eye-spot(s) at the base of the tail
+      const spots = sp.pattern === 'tailspots' ? [[-0.38, 0.05], [-0.3, 0.22], [-0.22, -0.02]] : [[-0.36, 0.08]];
+      if (spots.some(([sz, sy]) => Math.hypot((z - sz) * 1.4, ny - sy) < 0.13)) out.set(c.accent);
+      break;
+    }
+    case 'mottled':
+      if (valueNoise(x * 14 + 3, z * 14 + y * 10) > 0.62) out.lerp(accent, 0.6);
+      else if (valueNoise(x * 40, z * 40 + y * 30) > 0.82) out.lerp(new THREE.Color('#f2eee0'), 0.5);
+      break;
     case 'koi': {
       const n = valueNoise(z * 7 + 2, y * 5 + x * 3);
       if (n > 0.5) out.set(c.back);
@@ -131,13 +147,18 @@ export function createFishMesh(sp) {
   const tail = new THREE.Group();
   tail.position.z = -0.47;
   const tl = shape.tail;
-  const tailMesh = new THREE.Mesh(finShape([[0, 0], [-tl, tl * 0.75], [-tl * 0.72, 0], [-tl, -tl * 0.75]]), finMat);
+  const tailPts = shape.shark
+    ? [[0, 0], [-tl, tl * 1.0], [-tl * 0.55, 0.02], [-tl * 0.6, -tl * 0.45]] // long upper lobe
+    : shape.forked
+      ? [[0, 0], [-tl, tl * 0.9], [-tl * 0.42, 0], [-tl, -tl * 0.9]]
+      : [[0, 0], [-tl, tl * 0.75], [-tl * 0.72, 0], [-tl, -tl * 0.75]];
+  const tailMesh = new THREE.Mesh(finShape(tailPts), finMat);
   tail.add(tailMesh);
   root.add(tail);
 
   // dorsal + belly fins
   const dh = shape.dorsal;
-  const dorsal = new THREE.Mesh(finShape([[0.2, 0], [0.05, dh], [-0.25, dh * 0.55], [-0.32, 0]]), finMat);
+  const dorsal = new THREE.Mesh(finShape(shape.shark ? [[0.1, 0], [-0.08, dh], [-0.14, dh * 0.85], [-0.12, 0]] : [[0.2, 0], [0.05, dh], [-0.25, dh * 0.55], [-0.32, 0]]), finMat);
   dorsal.position.y = shape.h * 0.82;
   root.add(dorsal);
   const anal = new THREE.Mesh(finShape([[-0.05, 0], [-0.15, -dh * 0.45], [-0.3, -dh * 0.3], [-0.3, 0]]), finMat);
