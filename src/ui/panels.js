@@ -3,7 +3,7 @@ import { POND_FISH, LAKE_FISH, RIVER_FISH, COAST_FISH, RARITIES } from '../data/
 import { AREAS, AREA_BY_ID } from '../data/areas.js';
 import { AREA } from '../world/area.js';
 import { gearSVG, fishSVG, coinSVG, stars } from './icons.js';
-import { cleanCode, prettyCode, fetchCloudSave } from '../cloud.js';
+import { cleanCode, prettyCode, fetchCloudSave, recentSaves, forgetSave, rememberSave } from '../cloud.js';
 
 const AREA_FISH = { pond: POND_FISH, lake: LAKE_FISH, river: RIVER_FISH, coast: COAST_FISH };
 
@@ -363,12 +363,16 @@ export class Panels {
       <div class="code-slot"></div>
       <div class="pause-actions">
         <button class="buy" data-act="resume">Resume</button>
-        <button class="buy ghost" data-act="reset">Reset save</button>
+        <span class="pause-right">
+          <button class="buy ghost" data-act="exit">Exit this save</button>
+          <button class="buy ghost" data-act="reset">Reset save</button>
+        </span>
       </div>
     </div>`);
     this.bindSettings(body);
     body.querySelector('.code-slot').replaceWith(this.gameCodeSection());
     body.querySelector('[data-act="resume"]').addEventListener('click', () => this.close());
+    this.bindExit(body.querySelector('[data-act="exit"]'));
     const reset = body.querySelector('[data-act="reset"]');
     reset.addEventListener('click', () => {
       if (reset.dataset.armed) {
@@ -410,12 +414,42 @@ export class Panels {
       ${settingsHTML(g.save.data.settings)}
       ${controlsHTML()}
       <div class="code-slot"></div>
-      <div class="pause-actions"><button class="buy" data-act="back">Back</button></div>
+      <div class="pause-actions">
+        <button class="buy" data-act="back">Back</button>
+        ${g.save.hasProgress || g.save.data.cloudCode ? '<button class="buy ghost" data-act="exit">Exit this save</button>' : ''}
+      </div>
     </div>`);
     this.bindSettings(body);
+    const exit = body.querySelector('[data-act="exit"]');
+    if (exit) this.bindExit(exit);
     body.querySelector('.code-slot').replaceWith(this.gameCodeSection());
     body.querySelector('[data-act="back"]').addEventListener('click', () => this.close());
     return this.frame('Options', 'pause-panel', body);
+  }
+
+  // "Exit this save": store it under its game code, then start this computer
+  // fresh. First click uploads and shows the code, second click leaves.
+  bindExit(btn) {
+    const g = this.game;
+    let ready = null;
+    btn.title = 'Keeps this save under its game code so you can come back to it, then starts a new game';
+    btn.addEventListener('click', async () => {
+      if (ready) {
+        g.save.reset();
+        location.reload();
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Saving to your game code...';
+      try {
+        ready = await g.cloud.setAside();
+        btn.textContent = `Saved as ${prettyCode(ready)}. Click again to exit`;
+        btn.classList.add('danger');
+      } catch (e) {
+        btn.textContent = e.message === 'offline' ? "Can't exit offline (progress would be lost)" : "Couldn't save to the cloud. Try again";
+      }
+      btn.disabled = false;
+    });
   }
 
   bindSettings(body) {
@@ -487,6 +521,7 @@ export class Panels {
       <p>Played on another computer? Enter its game code to continue that progress here.</p>
       <input class="code-input" maxlength="9" placeholder="ABCD-2345" autocomplete="off" spellcheck="false" aria-label="Game code">
       <p class="code-msg"></p>
+      <div class="recent"></div>
       <div class="pause-actions">
         <button class="buy ghost" data-act="back">Back</button>
         <button class="buy" data-act="load">Load game</button>
@@ -496,6 +531,25 @@ export class Panels {
     const msg = body.querySelector('.code-msg');
     const load = body.querySelector('[data-act="load"]');
     let armedFor = null;
+    const recentBox = body.querySelector('.recent');
+    const drawRecent = () => {
+      const list = recentSaves().filter((r) => r.code !== g.save.data.cloudCode);
+      recentBox.innerHTML = list.length ? `<h4>Saves on this computer</h4>${list.map((r) => `<div class="recent-row">
+          <span class="recent-code">${prettyCode(r.code)}</span>
+          <span class="recent-meta">${r.caught} fish · ${r.money.toLocaleString()} coins · ${agoText(r.at)}</span>
+          <button class="buy" data-play="${r.code}">Play</button>
+          <button class="x small" data-forget="${r.code}" title="Remove from this list (the save stays in the cloud)" aria-label="Remove from list">✕</button>
+        </div>`).join('')}` : '';
+      recentBox.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => {
+        input.value = prettyCode(b.dataset.play);
+        go();
+      }));
+      recentBox.querySelectorAll('[data-forget]').forEach((b) => b.addEventListener('click', () => {
+        forgetSave(b.dataset.forget);
+        drawRecent();
+      }));
+    };
+    drawRecent();
     const say = (text, bad = false) => {
       msg.textContent = text;
       msg.classList.toggle('bad', bad);
@@ -534,8 +588,16 @@ export class Panels {
         say('No game found for that code. Check it and try again.', true);
         return;
       }
-      // don't silently throw away progress made on this computer
-      if (g.save.hasProgress && armedFor !== code) {
+      // a save with its own code is safe in the cloud: upload its latest and switch
+      if (g.save.data.cloudCode) {
+        try {
+          await g.cloud.setAside();
+        } catch (e) {
+          say("Couldn't save the current game to its code first. Try again in a moment.", true);
+          return;
+        }
+      } else if (g.save.hasProgress && armedFor !== code) {
+        // don't silently throw away progress made on this computer
         armedFor = code;
         const r = remote.data;
         say(`Found it: ${r.stats?.caught ?? 0} fish caught, ${r.money ?? 0} coins. Loading replaces the progress on this computer.`);
@@ -544,6 +606,7 @@ export class Panels {
         return;
       }
       g.save.adopt(remote.data, code);
+      rememberSave(code, remote.data);
       say('Loaded! Starting up...');
       setTimeout(() => location.reload(), 500);
     };
@@ -564,6 +627,15 @@ function hopLetters(text) {
 }
 
 const TITLE_SUBS = ['options', 'code'];
+
+function agoText(ms) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 2) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 36) return `${h} h ago`;
+  return `${Math.round(h / 24)} days ago`;
+}
 
 function settingsHTML(st) {
   return `<div class="settings">

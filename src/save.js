@@ -1,6 +1,7 @@
 // ?sandbox in the URL plays on a separate save slot, for testing without touching real progress
 const SANDBOX = typeof location !== 'undefined' && new URLSearchParams(location.search).has('sandbox');
 const KEY = SANDBOX ? 'pondfishing.sandbox.v1' : 'pondfishing.save.v1';
+export const RECENT_KEY = `${KEY}.codes`; // saves played on this computer, by game code
 
 const DEFAULTS = () => ({
   v: 1,

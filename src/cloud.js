@@ -7,6 +7,8 @@
 // Talks to Firestore's REST API directly to keep the Firebase SDK out of the
 // bundle. Everything here fails soft: offline, the game just plays locally.
 
+import { RECENT_KEY } from './save.js';
+
 export const FIREBASE_PROJECT = 'pond-hopper-x7jwk';
 const BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT}/databases/(default)/documents/saves`;
 
@@ -52,6 +54,31 @@ export async function pushCloudSave(code, data, { keepalive = false } = {}) {
   if (!r.ok) throw new Error(`cloud ${r.status}`);
 }
 
+// Saves this computer has played, newest first: [{ code, caught, money, at }].
+// Just a shortcut list for switching saves; the saves themselves live in the cloud.
+export function recentSaves() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    return Array.isArray(list) ? list.filter((r) => r && cleanCode(r.code)) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+export function rememberSave(code, data) {
+  const entry = { code, caught: data.stats?.caught ?? 0, money: data.money ?? 0, at: Date.now() };
+  const list = [entry, ...recentSaves().filter((r) => r.code !== code)].slice(0, 12);
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch (e) { /* private mode */ }
+}
+
+export function forgetSave(code) {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(recentSaves().filter((r) => r.code !== code)));
+  } catch (e) { /* private mode */ }
+}
+
 // Keeps the linked code's cloud copy up to date while you play: changes are
 // sent at most every 15 s, plus once more when the tab is hidden or closed.
 export class CloudSync {
@@ -79,6 +106,7 @@ export class CloudSync {
       await pushCloudSave(this.code, this.save.data, { keepalive });
       this.lastSync = Date.now();
       this.error = null;
+      rememberSave(this.code, this.save.data);
     } catch (e) {
       this.save.dirty = true; // try again next time
       this.error = navigator.onLine === false ? 'offline' : 'error';
@@ -100,6 +128,17 @@ export class CloudSync {
       this.save.write();
       throw new Error(this.error);
     }
+    return code;
+  }
+
+  // Before this computer moves on to another save: make sure this one has a
+  // code and its latest progress is in the cloud. Returns the code; throws
+  // ('offline' / 'error') if it couldn't be stored, so nothing is lost.
+  async setAside() {
+    const code = this.code || (await this.link());
+    await this.flush({ force: true });
+    if (this.error) throw new Error(this.error);
+    rememberSave(code, this.save.data);
     return code;
   }
 
