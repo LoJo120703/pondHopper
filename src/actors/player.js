@@ -7,6 +7,19 @@ import { damp, dampAngle, clamp } from '../util/noise.js';
 
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const _grip = new THREE.Vector3();
+const _qa = new THREE.Quaternion();
+const _qb = new THREE.Quaternion();
+const _eu = new THREE.Euler();
+const _up = new THREE.Vector3(0, 1, 0);
+const _m = new THREE.Matrix4();
+const _p = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _s = new THREE.Vector3();
+const ROD_IN_HAND = { pos: new THREE.Vector3(0, -0.02, 0.02), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(2.45, 0, 0)) };
+const ROD_IN_HOLDER = { pos: new THREE.Vector3(0, 0.06, 0), quat: new THREE.Quaternion() };
+const ROD_HANDOFF = 1.05; // seconds to put the rod in the holder (or take it out)
+const ROD_GRIP_UP = 0.55; // the hand takes the rod this far up from its butt in the holder
+const ease = (x) => x * x * (3 - 2 * x);
 
 const WALK = 3.0;
 const RUN = 5.2;
@@ -28,6 +41,7 @@ export class Player {
     // rod sits in the right fist, angled up and forward
     this.rod.root.rotation.set(2.45, 0, 0);
     this.rod.root.position.set(0, -0.02, 0.02);
+    this.rod.root.userData.portable = true; // survives the boat model being rebuilt
     this.char.arms.right.hand.add(this.rod.root);
 
     this.pos = new THREE.Vector3(AREA.spawn.x, AREA.groundY(AREA.spawn.x, AREA.spawn.z), AREA.spawn.z);
@@ -52,6 +66,12 @@ export class Player {
     this.rowPhase = 0;
     this.rowing = 0;
     this.oarHold = 0; // 0..1, how firmly the hands are on the oar grips
+    this.stowT = 0; // > 0 while the rod should ride in the boat's rod holder
+    this.rodState = 'hand'; // hand | toHolder | stowed | toHand
+    this.rodK = 0; // 0..1 through a hand-off
+    this.rodReach = 0; // 0..1, how far the right arm is reaching for the holder
+    this.rodFrom = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
+    this.reachMemo = {}; // last arm angles while reaching for the holder
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.heading;
   }
@@ -102,13 +122,25 @@ export class Player {
 
     this.updateFishingPose(dt, t, p);
     this.root.position.copy(this.pos);
-    this.root.rotation.y = this.heading;
     // bank into turns on foot (settles upright in the boat)
     if (this.mode !== 'foot') this.bank = damp(this.bank, 0, 8, dt);
-    this.root.rotation.z = this.bank;
-    this.char.apply(dt, this.mode === 'foot' ? 11 : 14);
-    // rowing: hands on the oar grips (the rod is laid down in the boat meanwhile)
+    // aboard, ride the boat's pitch and roll (eased in as you board, out as you step off)
     const boat = this.game.boat;
+    this.boatTilt = damp(this.boatTilt || 0, this.mode === 'boat' && !this.transition ? 1 : 0, 6, dt);
+    if (this.boatTilt > 0.001) {
+      _qa.setFromEuler(_eu.set(boat.pitch * this.boatTilt, boat.heading, boat.roll * this.boatTilt, 'YXZ'));
+      _qb.setFromAxisAngle(_up, wrapAngle(this.heading - boat.heading));
+      this.root.quaternion.copy(_qa).multiply(_qb);
+      this.root.rotation.z += this.bank;
+    } else {
+      this.root.rotation.set(0, this.heading, this.bank);
+    }
+    if (this.rodReach > 0) {
+      const standing = this.game.boat.parts?.standDrive || this.game.boat.poling;
+      p.spineX += this.rodReach * (standing ? 0.4 : 0.34);
+    }
+    this.char.apply(dt, this.mode === 'foot' ? 11 : 14);
+    // rowing: hands on the oar grips
     const onOars = this.mode === 'boat' && !this.transition && boat.oars?.length && !boat.poling &&
       boat.rowing > 0.05 && this.fishingState === 'idle' && !this.showing;
     this.oarHold = damp(this.oarHold, onOars ? 1 : 0, 10, dt);
@@ -116,7 +148,133 @@ export class Player {
       this.root.updateWorldMatrix(true, true);
       boat.oars.forEach(({ oar, sx }) => this.char.reach(sx < 0 ? 0 : 1, oar.userData.grip.getWorldPosition(_grip), this.oarHold));
     }
-    this.rod.root.visible = !this.showing && this.oarHold < 0.5;
+    this.rod.root.visible = !this.showing;
+    this.updateRodStow(dt);
+  }
+
+  // While rowing, poling or under power the rod rides in the boat's rod holder;
+  // it comes back to hand once the boat settles, or right away to fish. The
+  // right hand carries it there and back: reach, hand it over, let go.
+  updateRodStow(dt) {
+    const boat = this.game.boat;
+    const fishingIdle = this.fishingState === 'idle' && !this.showing && this.castFlick < 0.05;
+    const driving = this.mode === 'boat' && !this.transition && boat.rodHolder && fishingIdle &&
+      (boat.rowing > 0.05 || boat.poling || Math.abs(boat.throttle || 0) > 0.05 || boat.speedAbs > 0.9);
+    if (driving) this.stowT = 0.7;
+    else this.stowT = fishingIdle && this.mode === 'boat' ? Math.max(0, this.stowT - dt) : 0;
+    const want = this.stowT > 0 && !!boat.rodHolder;
+    const root = this.rod.root;
+    const hand = this.char.arms.right.hand;
+    const holder = boat.rodHolder;
+    this.rodReach = 0;
+    if (this.rodState === 'hand' || this.rodState === 'stowed') this.reachMemo = {};
+
+    // off the boat, or the holder went away (boat swapped): straight to hand
+    if (this.mode !== 'boat' || !holder) {
+      if (this.rodState !== 'hand') this.setRodIn(hand, ROD_IN_HAND);
+      this.rodState = 'hand';
+      return;
+    }
+    // fishing can't wait for a slow hand-off: grab it quickly
+    const urgent = !fishingIdle;
+    if (this.rodState === 'hand' && want) this.startHandoff('toHolder');
+    if (this.rodState === 'stowed' && !want) this.startHandoff('toHand');
+    if (this.rodState === 'toHolder' || this.rodState === 'toHand') {
+      this.rodK = Math.min(1, this.rodK + dt / (urgent ? ROD_HANDOFF * 0.5 : ROD_HANDOFF));
+    }
+
+    const k = this.rodK;
+    if (this.rodState === 'toHolder') {
+      if (k < 0.5) {
+        // carry it over: the hand reaches for the holder while the rod turns
+        // in the hand to line up with the tube
+        const w = ease(k / 0.5);
+        this.rodReach = w;
+        this.reachHolder(w);
+        this.holderPoseInHand(_p, _q);
+        // step from last frame's pose toward the target (arriving at w = 1):
+        // the turn can be near half a revolution, and a straight blend from
+        // the start would flip direction as the arm moves
+        const step = Math.min(1, (w - this.rodW) / Math.max(1e-4, 1 - this.rodW));
+        this.rodW = w;
+        root.position.lerp(_p, step);
+        root.quaternion.slerp(_q, step);
+      } else {
+        // arm first (the pose eased it off the holder since last frame), then
+        // let go of the rod right where the hand has it
+        const w = ease((k - 0.5) / 0.5);
+        this.rodReach = 1 - w;
+        this.reachHolder(1 - w);
+        if (root.parent !== holder) holder.attach(root);
+        root.position.lerp(ROD_IN_HOLDER.pos, Math.min(1, w * 2));
+        root.quaternion.slerp(ROD_IN_HOLDER.quat, Math.min(1, w * 2));
+        if (k >= 1) this.rodState = 'stowed';
+      }
+    } else if (this.rodState === 'toHand') {
+      if (k < 0.5) {
+        // reach for it, rod still sitting in the holder
+        const w = ease(k / 0.5);
+        this.rodReach = w;
+        this.reachHolder(w);
+        this.setRodPose(ROD_IN_HOLDER);
+      } else {
+        // bring it back, sliding the grip down to the handle
+        const w = ease((k - 0.5) / 0.5);
+        this.rodReach = 1 - w;
+        if (root.parent !== hand) {
+          this.reachHolder(1); // hand on the rod, then pick it up where it is
+          hand.attach(root);
+          this.rodFrom.pos.copy(root.position);
+          this.rodFrom.quat.copy(root.quaternion);
+        }
+        this.reachHolder(1 - w);
+        root.position.lerpVectors(this.rodFrom.pos, ROD_IN_HAND.pos, w);
+        root.quaternion.slerpQuaternions(this.rodFrom.quat, ROD_IN_HAND.quat, w);
+        if (k >= 1) this.rodState = 'hand';
+      }
+    } else if (this.rodState === 'stowed') {
+      // held here every frame: the fishing pose keeps easing the rod's tilt
+      this.setRodPose(ROD_IN_HOLDER);
+    }
+  }
+
+  startHandoff(dir) {
+    this.rodState = dir;
+    this.rodK = 0;
+    this.rodW = 0;
+    this.rodFrom.pos.copy(this.rod.root.position);
+    this.rodFrom.quat.copy(this.rod.root.quaternion);
+  }
+
+  setRodIn(parent, pose) {
+    parent.add(this.rod.root);
+    this.setRodPose(pose);
+  }
+
+  setRodPose(pose) {
+    this.rod.root.position.copy(pose.pos);
+    this.rod.root.quaternion.copy(pose.quat);
+  }
+
+  // Right hand toward the spot on the rod it holds when the rod is in the holder.
+  reachHolder(w) {
+    if (w <= 0.001) return;
+    const holder = this.game.boat.rodHolder;
+    holder.updateWorldMatrix(true, false);
+    _grip.set(0, ROD_IN_HOLDER.pos.y + ROD_GRIP_UP, 0).applyMatrix4(holder.matrixWorld);
+    this.root.updateWorldMatrix(true, true);
+    this.char.reach(1, _grip, w, this.reachMemo);
+    this.char.arms.right.hand.updateWorldMatrix(true, false);
+  }
+
+  // Where the rod would sit in the right hand if it were already in the holder.
+  holderPoseInHand(pos, quat) {
+    const holder = this.game.boat.rodHolder;
+    const hand = this.char.arms.right.hand;
+    _m.compose(ROD_IN_HOLDER.pos, ROD_IN_HOLDER.quat, _s.set(1, 1, 1));
+    _m.premultiply(holder.matrixWorld);
+    _m.premultiply(_m.clone().copy(hand.matrixWorld).invert());
+    _m.decompose(pos, quat, _s);
   }
 
   // Move along moveDir. At an edge, slide along it (trying directions turned
@@ -376,7 +534,8 @@ export class Player {
     this.castFlick = damp(this.castFlick, 0, 6, dt);
     // tip the rod back over the shoulder while charging, whip it forward on release
     const rodTilt = s === 'charging' ? 2.45 - this.chargePower * 0.55 : 2.45 + Math.max(0, this.castFlick) * 0.5;
-    this.rod.root.rotation.x = damp(this.rod.root.rotation.x, rodTilt, s === 'charging' ? 10 : 18, dt);
+    // (only while it rests in the hand; the holder hand-off poses it itself)
+    if (this.rodState === 'hand') this.rod.root.rotation.x = damp(this.rod.root.rotation.x, rodTilt, s === 'charging' ? 10 : 18, dt);
     this.reelJerk = damp(this.reelJerk, 0, 10, dt);
     if (this.showing) {
       p.lShoulderX = p.rShoulderX = -1.0;

@@ -193,7 +193,10 @@ export function createCharacter(look = {}) {
     },
     // Put hand i (0 = the arm at -x, 1 = +x) on a world point, blended in by w.
     // Exact for the rig: shoulder rotates X then Z, the elbow bends about X.
-    reach(i, target, w = 1) {
+    // With memo (an object the caller keeps, emptied when it stops reaching),
+    // each joint turns at most maxStep radians from the last call, so a target
+    // passing near the shoulder can't snap the arm round in one frame.
+    reach(i, target, w = 1, memo = null, maxStep = 0.12) {
       const a = arms[i], pre = i ? 'r' : 'l';
       torso.updateWorldMatrix(true, false);
       const v = torso.worldToLocal(_ik.copy(target)).sub(a.shoulder.position);
@@ -204,15 +207,25 @@ export function createCharacter(look = {}) {
       const hy = -U - F * Math.cos(e), hz = -F * Math.sin(e);
       const R = Math.hypot(v.y, v.z), del = Math.atan2(v.y, v.z);
       const c = Math.acos(Math.min(1, Math.max(-1, hz / R)));
-      // two ways to swing the shoulder; take the one nearer arms-forward
+      // two ways to swing the shoulder: the one nearer arms-forward, or, while
+      // tracking a moving target (memo), the one nearer last frame's answer so
+      // the arm never flips from one to the other mid-reach
       const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
       const s1 = wrap(c - del), s2 = wrap(-c - del);
-      const sx = Math.abs(s1 + 1) < Math.abs(s2 + 1) ? s1 : s2;
+      const ref = memo && memo[pre + 'ShoulderX'] !== undefined ? memo[pre + 'ShoulderX'] : -1;
+      const sx = Math.abs(wrap(s1 - ref)) < Math.abs(wrap(s2 - ref)) ? s1 : s2;
       const wy = v.y * Math.cos(sx) + v.z * Math.sin(sx);
       const sz = Math.atan2(-v.x / hy, wy / hy);
       cur[pre + 'ShoulderX'] += (sx - cur[pre + 'ShoulderX']) * w;
       cur[pre + 'ShoulderZ'] += (sz - cur[pre + 'ShoulderZ']) * w;
       cur[pre + 'ElbowX'] += (e - cur[pre + 'ElbowX']) * w;
+      if (memo) {
+        for (const k of ['ShoulderX', 'ShoulderZ', 'ElbowX']) {
+          const key = pre + k;
+          if (memo[key] !== undefined) cur[key] = memo[key] + Math.max(-maxStep, Math.min(maxStep, cur[key] - memo[key]));
+          memo[key] = cur[key];
+        }
+      }
       a.shoulder.rotation.set(cur[pre + 'ShoulderX'], 0, cur[pre + 'ShoulderZ']);
       a.elbow.rotation.x = cur[pre + 'ElbowX'];
     },

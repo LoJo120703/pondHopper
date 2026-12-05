@@ -505,6 +505,7 @@ function buildBassBoat(group) {
 }
 
 function buildSkiff(group) {
+  let rodHolderSpot = null;
   const S = SKIFF;
   buildHull(S, group, { bowCap: true });
   const zAt = (t) => -S.L / 2 + t * S.L;
@@ -537,6 +538,8 @@ function buildSkiff(group) {
   for (const sx of [-1, 1]) {
     parts.push(part(box, '#c9cdd0', { x: sx * (S.halfWidth(0.1) - 0.1), y: S.rimY(0.1) + 0.02, z: zAt(0.1), sx: 0.04, sy: 0.03, sz: 0.16 }));
     parts.push(part(new THREE.CylinderGeometry(0.025, 0.025, 0.3, 6), '#5c6266', { x: sx * 0.22, y: deckY + 0.95, z: cz + 0.2, rx: -0.4 }));
+    // the starboard one takes the rod while you run (its mouth, tilted like the tube)
+    if (sx > 0) rodHolderSpot = { pos: new THREE.Vector3(0.22, deckY + 0.95 + 0.15 * Math.cos(0.4), cz + 0.2 - 0.15 * Math.sin(0.4)), rot: new THREE.Euler(-0.4, 0, 0), bare: true };
   }
   const fittings = new THREE.Mesh(merge(parts), toon(0xffffff, { vertexColors: true }));
   fittings.receiveShadow = fittings.castShadow = true;
@@ -590,12 +593,47 @@ function buildSkiff(group) {
     platformY: platY,
     wheel,
     // driving stands at the console (origin at the feet), not on the cooler seat
+    rodHolderSpot,
     seatLocal: new THREE.Vector3(0, deckY + 0.02, cz - 0.3 - SKIFF_WHEEL.reach),
     standDrive: true,
     // the character's origin is at its feet when standing
     standLocal: new THREE.Vector3(0, platY + 0.03, pz + 0.15),
     sternLocal: -S.L / 2 - 0.4,
   };
+}
+
+// The rod holder the driver drops the rod into: by default clamped inside the
+// starboard gunwale just behind the seat, within reach (a boat can name its
+// own spot instead, like the skiff's console holder). The returned group's
+// origin is the holder's mouth, +y pointing up the tube.
+function buildRodHolder(S, group, parts) {
+  const holder = new THREE.Group();
+  const spot = parts.rodHolderSpot;
+  if (spot) {
+    holder.position.copy(spot.pos);
+    holder.rotation.copy(spot.rot);
+    group.add(holder);
+    if (spot.bare) return holder;
+  } else {
+    // beside the driver's hip, where a seated hand can reach
+    const z = parts.seatLocal.z + 0.1;
+    const t = Math.min(0.95, Math.max(0.05, (z + S.L / 2) / S.L));
+    holder.position.set(S.halfWidth(t) - 0.1, S.rimY(t) + 0.03, z);
+    holder.rotation.set(-0.3, 0, -0.15); // leaning aft and a little outboard, the way rods ride while you run
+  }
+  const metal = toon('#b8bec6');
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.26, 10, 1, true), metal);
+  tube.position.y = -0.11;
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.033, 0.009, 6, 14), metal);
+  lip.rotation.x = Math.PI / 2;
+  const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.07), toon('#5a5d63'));
+  clamp.position.set(0.03, -0.05, 0);
+  for (const m of [tube, lip, clamp]) {
+    m.castShadow = true;
+    holder.add(m);
+  }
+  group.add(holder);
+  return holder;
 }
 
 const BUILDERS = { row: buildRowboat, jon: buildJonBoat, bass: buildBassBoat, skiff: buildSkiff };
@@ -657,6 +695,11 @@ export class Boat {
   setModel(model) {
     if (model === this.model) return;
     this.model = model;
+    // things carried in the boat but owned elsewhere (the stowed rod) come out
+    // before the old model is torn down, so they aren't disposed with it
+    const portable = [];
+    this.group.traverse((o) => o.userData.portable && portable.push(o));
+    portable.forEach((o) => o.removeFromParent());
     for (const child of [...this.group.children]) {
       this.group.remove(child);
       child.traverse((o) => {
@@ -680,6 +723,7 @@ export class Boat {
     }
     this.standLocal = this.parts.standLocal || null;
     if (!this.standLocal) this.poling = false;
+    this.rodHolder = buildRodHolder(this.spec, this.group, this.parts);
     if (this.engineColor) this.setEngineColor(this.engineColor);
   }
 
