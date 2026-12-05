@@ -1,4 +1,5 @@
 import { SHORE_Z, heightAt } from './terrain.js';
+import { makeStair, stairY } from '../../world/stairs.js';
 
 // Where the hand-placed set pieces live. Heading convention used everywhere:
 // heading h faces the direction (sin h, 0, cos h), so h = PI faces north (-z),
@@ -26,6 +27,9 @@ export const OBSTACLES = [
 ];
 
 const inRect = (r, x, z) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ;
+
+// steps from the end of the dock down onto the grass
+export const STAIRS = [makeStair({ along: 'z', dir: 1, start: DOCK.zLand, across: [DOCK.x - DOCK.width / 2 + 0.15, DOCK.x + DOCK.width / 2 - 0.15], deckY: DECK_Y, ground: heightAt })];
 
 export function onDeck(x, z) {
   return deckRects.some((r) => inRect(r, x, z));
@@ -57,6 +61,8 @@ export function walkable(x, z) {
 }
 
 export function groundY(x, z) {
+  const s = stairY(STAIRS, x, z);
+  if (s !== null) return s;
   return onDeck(x, z) ? DECK_Y : heightAt(x, z);
 }
 

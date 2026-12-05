@@ -4,7 +4,7 @@ import { part, merge, paintGradientY, lumpify } from '../../util/geo.js';
 import { toon, addWind } from '../../world/materials.js';
 import { compose, forest, rocks, DEFAULT_FLORA, roundTreeGeo } from '../../world/flora.js';
 import { baseHeight, creekAt, OYSTERS, HAMMOCK, BARRIER_Z, flatsEdge } from './terrain.js';
-import { DECK, BOARDWALK, FLOAT } from './layout.js';
+import { DECK, BOARDWALK, FLOAT, CAMP_SIGN } from './layout.js';
 import { addPost } from '../../world/colliders.js';
 
 const COAST_FLORA = {
@@ -159,6 +159,9 @@ function hammockTrees(rng) {
     // keep a clearing in the middle and a path from the boardwalk
     if (Math.hypot(x - HAMMOCK.x, z - HAMMOCK.z) < 5) continue;
     if (Math.abs(z - 36) < 2.4 && x > HAMMOCK.x) continue;
+    // and the camp sign: room around it, and a clear view of it from the boardwalk
+    if (Math.hypot(x - CAMP_SIGN.x, z - CAMP_SIGN.z) < 5.5) continue;
+    if (x > CAMP_SIGN.x - 3 && z > CAMP_SIGN.z - 4 && z < 38) continue;
     if (rng() < 0.6 && palmSpots.length < 14) palmSpots.push({ x, z, y: baseHeight(x, z) - 0.1, s: 0.9 + rng() * 0.3 });
     else if (oakSpots.length < 4 && r > 7) oakSpots.push({ x, z, y: baseHeight(x, z) - 0.1 });
   }

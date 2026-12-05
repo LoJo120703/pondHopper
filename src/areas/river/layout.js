@@ -1,4 +1,5 @@
 import { heightAt, waterDepthAt, wadeSpotAt, WADE_SPOTS } from './terrain.js';
+import { makeStair, stairY } from '../../world/stairs.js';
 
 // Wren's mill on the west bank of the mill pool. Heading h faces (sin h, 0, cos h):
 // PI/2 = east (toward the river), PI = north (upstream).
@@ -31,6 +32,9 @@ export const OBSTACLES = [
 ];
 
 const inRect = (r, x, z) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ;
+
+// steps from the land end of the dock down onto the bank
+export const STAIRS = [makeStair({ along: 'x', dir: -1, start: DOCK.minX, across: [DOCK.minZ + 0.1, DOCK.maxZ - 0.1], deckY: DECK_Y, ground: heightAt })];
 
 export function onDeck(x, z) {
   return deckRects.some((r) => inRect(r, x, z));
@@ -70,6 +74,8 @@ export function wading(x, z) {
 }
 
 export function groundY(x, z) {
+  const s = stairY(STAIRS, x, z);
+  if (s !== null) return s;
   return onDeck(x, z) ? DECK_Y : heightAt(x, z);
 }
 

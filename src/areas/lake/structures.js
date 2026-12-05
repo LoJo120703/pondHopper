@@ -5,7 +5,8 @@ import { part, merge, textTexture } from '../../util/geo.js';
 import { toon } from '../../world/materials.js';
 import { waveHeight } from '../../world/water.js';
 import { heightAt, POINT, CHANNEL } from './terrain.js';
-import { DECK_Y, DOCK, PLATFORM, FIRE, TENT, TABLE, FLAG, LANTERN, SHACK, SIGN } from './layout.js';
+import { DECK_Y, DOCK, PLATFORM, FIRE, TENT, TABLE, FLAG, LANTERN, SHACK, SIGN, STAIRS } from './layout.js';
+import { stairParts } from '../../world/stairs.js';
 
 const PLANKS = ['#a98a6a', '#9c7d5e', '#b39473', '#93765a', '#a88866'];
 const box = new THREE.BoxGeometry(1, 1, 1);
@@ -59,8 +60,7 @@ export function createLakeDock() {
   }
   parts.push(part(new THREE.TorusGeometry(0.28, 0.07, 6, 16), '#ff6b3d', { x: PLATFORM.x - pw, y: DECK_Y + 0.35, z: PLATFORM.zMin, ry: Math.PI / 2 }));
   // steps up from the beach
-  const sy0 = heightAt(DOCK.x, DOCK.zLand + 0.6);
-  parts.push(part(box, '#7d6450', { x: DOCK.x, y: sy0 + 0.08, z: DOCK.zLand + 0.6, sx: DOCK.width - 0.2, sy: 0.3, sz: 0.6 }));
+  for (const s of STAIRS) parts.push(...stairParts(s, part, box, ['#7d6450', '#8a7058']));
   return meshOf(parts);
 }
 

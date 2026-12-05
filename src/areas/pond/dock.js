@@ -4,7 +4,8 @@ import { mulberry32 } from '../../util/noise.js';
 import { part, merge, textTexture } from '../../util/geo.js';
 import { toon } from '../../world/materials.js';
 import { heightAt, SHORE_Z } from './terrain.js';
-import { DECK_Y, DOCK, PLATFORM } from './layout.js';
+import { DECK_Y, DOCK, PLATFORM, STAIRS } from './layout.js';
+import { stairParts } from '../../world/stairs.js';
 
 const PLANKS = ['#b98455', '#ad7a4c', '#c18f5f', '#a37045', '#b4804f', '#c9976a'];
 
@@ -65,9 +66,7 @@ export function createDock() {
   for (let i = 0; i < 4; i++) parts.push(part(box, '#9a6a40', { x: lx, y: DECK_Y - 0.15 - i * 0.38, z: lz, sx: 0.56, sy: 0.05, sz: 0.06 }));
 
   // steps from the grass onto the deck
-  const sy0 = heightAt(0, DOCK.zLand + 0.6);
-  parts.push(part(box, '#a37045', { y: (sy0 + DECK_Y) / 2 - 0.12, z: DOCK.zLand + 0.55, sx: DOCK.width - 0.3, sy: 0.1, sz: 0.5 }));
-  parts.push(part(box, '#6b4529', { y: sy0 + 0.05, z: DOCK.zLand + 0.6, sx: DOCK.width - 0.2, sy: 0.3, sz: 0.6 }));
+  for (const s of STAIRS) parts.push(...stairParts(s, part, box, ['#a37045', '#9a6a40']));
 
   const group = new THREE.Group();
   const mesh = new THREE.Mesh(merge(parts), toon(0xffffff, { vertexColors: true }));

@@ -1,4 +1,5 @@
 import { baseHeight, waterDepthAt, HAMMOCK } from './terrain.js';
+import { makeStair, stairY } from '../../world/stairs.js';
 
 // Dot's Fish Camp stands on stilts on the west bank of Camp Creek, right where
 // it opens onto the flats. A boardwalk runs back across the marsh to the
@@ -13,11 +14,18 @@ export const BOARDWALK = { minX: -31, maxX: -8, minZ: 35.2, maxZ: 37 };
 export const SHACK = { x: -3.2, z: 30, w: 5.2, d: 4.4, rotY: 0 };
 export const SHOP_SPOT = { x: SHACK.x, z: SHACK.z + SHACK.d / 2 + 1.4 };
 export const SPAWN = { x: -1.5, z: 36.5, heading: 0 };
-export const BOAT_MOOR = { x: 9.6, z: FLOAT.maxZ + 1.35, heading: Math.PI / 2 };
+// off the end of the fuel float, bow pointing north up Oyster Pass toward the
+// open bay, so you can idle straight out instead of turning in the narrow creek
+export const BOAT_MOOR = { x: FLOAT.maxX + 1.6, z: (FLOAT.minZ + FLOAT.maxZ) / 2, heading: 0 };
 export const FUEL = { x: 10.2, z: 32 };
+// the DOT'S FISH CAMP sign, where the boardwalk meets the hammock, facing the camp
+export const CAMP_SIGN = { x: BOARDWALK.minX - 1.6, z: BOARDWALK.minZ - 1.5 };
 export const BENCH = { x: -6.2, z: 37.8 };
 export const TRAPS = { x: -6.8, z: 33.4 };
 export { HAMMOCK };
+
+// steps off the end of the boardwalk down onto the hammock
+export const STAIRS = [makeStair({ along: 'x', dir: -1, start: BOARDWALK.minX, across: [BOARDWALK.minZ, BOARDWALK.maxZ], deckY: DECK_Y, ground: baseHeight, depth: 0.42 })];
 
 const inRect = (r, x, z) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ;
 
@@ -67,6 +75,8 @@ export function wading() {
 }
 
 export function groundY(x, z) {
+  const s = stairY(STAIRS, x, z);
+  if (s !== null) return s;
   if (inRect(FLOAT, x, z)) return FLOAT_Y;
   if (inRect(GANGWAY, x, z)) {
     const k = (x - GANGWAY.minX) / (GANGWAY.maxX - GANGWAY.minX);

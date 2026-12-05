@@ -167,8 +167,9 @@ export function createShack(opts) {
   chalk.rotation.set(-0.18, -0.25, 0);
   group.add(chalk);
   const easel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.1, 0.05), toon('#6b4529'));
-  easel.position.set(win.x1 + 0.85, floorY + 0.45, d / 2 + 0.98);
-  easel.rotation.x = 0.25;
+  // the prop leg stands behind the board so it never crosses the lettering
+  easel.position.set(win.x1 + 0.85 + 0.03, floorY + 0.45, d / 2 + 0.62);
+  easel.rotation.x = 0.3;
   group.add(easel);
 
   const warm = new THREE.PointLight('#ffd08a', 3, 6, 1.5);

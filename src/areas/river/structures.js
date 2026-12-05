@@ -5,7 +5,8 @@ import { part, merge, textTexture } from '../../util/geo.js';
 import { toon } from '../../world/materials.js';
 import { sharedUniforms } from '../../world/materials.js';
 import { heightAt, FALLS, BRIDGE_Z, river } from './terrain.js';
-import { DECK_Y, DOCK, PLATFORM, MILLHOUSE, WHEEL, LANTERN, BENCH, WOODPILE } from './layout.js';
+import { DECK_Y, DOCK, PLATFORM, MILLHOUSE, WHEEL, LANTERN, BENCH, WOODPILE, STAIRS } from './layout.js';
+import { stairParts } from '../../world/stairs.js';
 
 const PLANKS = ['#a98a6a', '#9c7d5e', '#b39473', '#93765a', '#a88866'];
 const STONES = ['#9a958c', '#8a857c', '#a8a297', '#7f7a72', '#b0aa9e'];
@@ -56,8 +57,7 @@ export function createRiverDock() {
   parts.push(part(new THREE.CylinderGeometry(0.018, 0.018, 1.4, 5), '#6b4529', { x: PLATFORM.maxX - 0.2, y: DECK_Y + 0.6, z: PLATFORM.minZ + 0.25, rz: 0.35 }));
   parts.push(part(new THREE.TorusGeometry(0.2, 0.02, 4, 12), '#3a3d40', { x: PLATFORM.maxX - 0.45, y: DECK_Y + 1.25, z: PLATFORM.minZ + 0.25, ry: Math.PI / 2 }));
   // steps down from the bank
-  const sx = DOCK.minX - 0.3;
-  parts.push(part(box, '#7d6450', { x: sx, y: heightAt(sx, 4) + 0.08, z: 4, sx: 0.6, sy: 0.3, sz: DOCK.maxZ - DOCK.minZ - 0.2 }));
+  for (const s of STAIRS) parts.push(...stairParts(s, part, box, ['#7d6450', '#8a7058']));
   return meshOf(parts);
 }
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { heightAt, baseHeight, waterDepthAt, shoreDistance, createTerrain, oysterAt, creekAt, CREEK_MOUTHS, HAMMOCK, flatsEdge, BUOY_X } from './terrain.js';
-import { walkable, pastWalkEdge, WALK_EDGE_LINE, groundY, onDeck, SPAWN, BOAT_MOOR, DOCK_SOLIDS, DECK_STEP_RECTS, SHOP_SPOT, SHACK, DECK, BOARDWALK, FLOAT, DECK_Y } from './layout.js';
+import { walkable, pastWalkEdge, WALK_EDGE_LINE, groundY, onDeck, SPAWN, BOAT_MOOR, DOCK_SOLIDS, DECK_STEP_RECTS, SHOP_SPOT, SHACK, DECK, BOARDWALK, FLOAT, DECK_Y, STAIRS } from './layout.js';
+import { stairY } from '../../world/stairs.js';
 import { createCoastProps } from './props.js';
 import { createCampDeck, createCampSign, createFloatDock, createGangway, createChannelMarkers, createOldPilings, createCrabFloats, createDeckLamp, createBoundaryBuoys } from './structures.js';
 import { createStringLights } from '../lake/structures.js';
@@ -65,6 +66,7 @@ export const coastArea = {
   walkEdgeLine: WALK_EDGE_LINE,
   groundY,
   onDeck,
+  onStairs: (x, z) => stairY(STAIRS, x, z) !== null,
   oysterAt,
   spawn: SPAWN,
   boatMoor: BOAT_MOOR,

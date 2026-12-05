@@ -5,7 +5,8 @@ import { toon } from '../../world/materials.js';
 import { addPost, addRail } from '../../world/colliders.js';
 import { waveHeight } from '../../world/water.js';
 import { baseHeight, CREEK_PATHS, OYSTERS } from './terrain.js';
-import { DECK_Y, FLOAT_Y, DECK, GANGWAY, FLOAT, BOARDWALK, FUEL, BENCH, TRAPS } from './layout.js';
+import { DECK_Y, FLOAT_Y, DECK, GANGWAY, FLOAT, BOARDWALK, FUEL, BENCH, TRAPS, CAMP_SIGN, STAIRS } from './layout.js';
+import { stairParts } from '../../world/stairs.js';
 
 // Weathered, sun-bleached planks: old Florida fish camp.
 const PLANKS = ['#b9ab92', '#a99a80', '#c4b79e', '#9e8f76', '#b3a488'];
@@ -70,11 +71,7 @@ export function createCampDeck() {
     for (let x = BOARDWALK.minX + 0.6; x < BOARDWALK.maxX; x += 2.6) parts.push(part(box, '#cfc6b0', { x, y: DECK_Y + 0.3, z, sx: 0.09, sy: 0.6, sz: 0.09 }));
   }
   // steps down off the end of the boardwalk onto the hammock
-  for (let i = 0; i < 4; i++) {
-    const x = BOARDWALK.minX - 0.3 - i * 0.45;
-    const y = DECK_Y - 0.25 - i * 0.28;
-    parts.push(part(box, pick(), { x, y, z: (BOARDWALK.minZ + BOARDWALK.maxZ) / 2, sx: 0.45, sy: 0.1, sz: BOARDWALK.maxZ - BOARDWALK.minZ }));
-  }
+  for (const s of STAIRS) parts.push(...stairParts(s, part, box, ['#cfc6b0', '#d8d0bc']));
   // camp clutter: bench, stacked crab traps, a fish-cleaning table, a hanging scale
   parts.push(part(box, '#8a6a4a', { x: BENCH.x, y: DECK_Y + 0.42, z: BENCH.z, sx: 1.6, sy: 0.08, sz: 0.45 }));
   for (const dx of [-0.65, 0.65]) parts.push(part(box, '#6b5236', { x: BENCH.x + dx, y: DECK_Y + 0.2, z: BENCH.z, sx: 0.08, sy: 0.4, sz: 0.4 }));
@@ -86,28 +83,37 @@ export function createCampDeck() {
   parts.push(part(box, '#e8e2d0', { x: -6.5, y: DECK_Y + 0.85, z: 28.5, sx: 1.4, sy: 0.08, sz: 0.7 }));
   for (const dx of [-0.6, 0.6]) parts.push(part(box, '#cfc6b0', { x: -6.5 + dx, y: DECK_Y + 0.42, z: 28.5, sx: 0.08, sy: 0.84, sz: 0.6 }));
   // weigh station: gallows post, scale and a big hook
-  parts.push(part(box, '#6b5a48', { x: 0.2, y: DECK_Y + 1.3, z: 38.2, sx: 0.16, sy: 2.6, sz: 0.16 }));
-  parts.push(part(box, '#6b5a48', { x: -0.3, y: DECK_Y + 2.5, z: 38.2, sx: 1.1, sy: 0.14, sz: 0.14 }));
-  parts.push(part(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 14), '#e2574c', { x: -0.7, y: DECK_Y + 2.1, z: 38.2, rx: Math.PI / 2 }));
-  parts.push(part(new THREE.TorusGeometry(0.1, 0.02, 4, 10, Math.PI * 1.4), '#8f8a80', { x: -0.7, y: DECK_Y + 1.82, z: 38.2 }));
+  parts.push(part(box, '#6b5a48', { x: 0.7, y: DECK_Y + 1.3, z: 38.6, sx: 0.16, sy: 2.6, sz: 0.16 }));
+  parts.push(part(box, '#6b5a48', { x: 1.2, y: DECK_Y + 2.5, z: 38.6, sx: 1.1, sy: 0.14, sz: 0.14 }));
+  parts.push(part(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 14), '#e2574c', { x: 1.6, y: DECK_Y + 2.1, z: 38.6, rx: Math.PI / 2 }));
+  parts.push(part(new THREE.TorusGeometry(0.1, 0.02, 4, 10, Math.PI * 1.4), '#8f8a80', { x: 1.6, y: DECK_Y + 1.82, z: 38.6 }));
   return meshOf(parts);
 }
 
 // Hand-painted sign at the head of the boardwalk.
 export function createCampSign() {
   const g = new THREE.Group();
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.9), toon(0xffffff, {
+  // a plank board with a painted face on each side, so it reads right from both ways
+  const face = toon(0xffffff, {
     map: textTexture(["DOT'S", 'FISH CAMP'], { width: 512, height: 192, bg: '#2f7a8a', fg: '#fff6e0', border: '#e8e2d0', font: '700 64px Fredoka, sans-serif', radius: 18 }),
-    side: THREE.DoubleSide,
-  }));
-  board.position.y = 2.1;
-  g.add(board);
+  });
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.96, 0.06), toon('#e8e2d0'));
+  slab.position.y = 2.1;
+  g.add(slab);
+  for (const side of [1, -1]) {
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.9), face);
+    f.position.set(0, 2.1, side * 0.032);
+    if (side < 0) f.rotation.y = Math.PI;
+    g.add(f);
+  }
   for (const dx of [-1, 1]) {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 2.3, 6), toon('#6b5a48'));
-    p.position.set(dx * 1.05, 1.15, -0.03);
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 2.5, 6), toon('#6b5a48'));
+    p.position.set(dx * 1.31, 1.25, 0);
     g.add(p);
   }
-  g.position.set(BOARDWALK.minX - 3.2, baseHeight(BOARDWALK.minX - 3.2, BOARDWALK.minZ - 1.2), BOARDWALK.minZ - 1.2);
+  g.position.set(CAMP_SIGN.x, baseHeight(CAMP_SIGN.x, CAMP_SIGN.z), CAMP_SIGN.z);
+  addPost(CAMP_SIGN.x, CAMP_SIGN.z - 1.31, 0.12, { boat: false });
+  addPost(CAMP_SIGN.x, CAMP_SIGN.z + 1.31, 0.12, { boat: false });
   g.rotation.y = Math.PI / 2;
   return g;
 }

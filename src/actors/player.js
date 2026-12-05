@@ -402,7 +402,13 @@ export class Player {
       if (this.aimHeading !== null && this.fishingState !== 'show') this.heading = dampAngle(this.heading, this.aimHeading, 6, dt);
       this.moveAng = this.heading;
     }
+    const yBefore = this.pos.y;
     this.pos.y = damp(this.pos.y, AREA.groundY(this.pos.x, this.pos.z), 14, dt);
+    // climbing: how fast the feet are rising (+) or dropping (-) on steps, smoothed
+    // so the pose holds through each tread instead of flickering between risers
+    const onStairs = AREA.onStairs?.(this.pos.x, this.pos.z) ?? false;
+    const vy = (this.pos.y - yBefore) / Math.max(dt, 1e-4);
+    this.climb = damp(this.climb || 0, onStairs && this.speed > 0.2 ? clamp(vy / 0.9, -1, 1) : 0, onStairs ? 5 : 8, dt);
 
     // walk cycle: stride, bounce and arm swing all grow with speed, so starting
     // and stopping blend through small steps instead of popping
@@ -421,6 +427,16 @@ export class Player {
     p.lKneeX = soft + kneeAmp * Math.max(0, -cw) ** 1.5;
     p.rKneeX = soft + kneeAmp * Math.max(0, cw) ** 1.5;
     // keep the boots roughly level, toes lifting a little on the swing
+    // on stairs: going up, the swinging leg lifts high (hip and knee) to clear
+    // the next tread; going down, the leading knee bends to lower onto it
+    const up = Math.max(0, this.climb), down = Math.max(0, -this.climb);
+    if (up > 0.01 || down > 0.01) {
+      const lSwing = Math.max(0, -cw), rSwing = Math.max(0, cw);
+      p.lLegX += -0.55 * up * lSwing - 0.18 * up - 0.12 * down * lSwing;
+      p.rLegX += -0.55 * up * rSwing - 0.18 * up - 0.12 * down * rSwing;
+      p.lKneeX += 0.7 * up * lSwing + 0.12 * up + 0.35 * down * rSwing;
+      p.rKneeX += 0.7 * up * rSwing + 0.12 * up + 0.35 * down * lSwing;
+    }
     p.lAnkleX = -(p.lLegX + p.lKneeX) * 0.75 - 0.12 * walkK * Math.max(0, -cw);
     p.rAnkleX = -(p.rLegX + p.rKneeX) * 0.75 - 0.12 * walkK * Math.max(0, cw);
     const armSwing = -sw * (0.4 * walkK + 0.25 * runK);
@@ -432,7 +448,7 @@ export class Player {
     p.bodyY = Math.abs(cw) * (0.035 * walkK + 0.03 * runK) - 0.015 * walkK - 0.04 * runK + Math.sin(t * 1.8) * 0.006 * (1 - walkK);
     // lean forward to get going and at a run, back a touch when pulling up
     this.accelLean = damp(this.accelLean, clamp(((this.speed - prevSpeed) / Math.max(dt, 1e-4)) * 0.025, -0.1, 0.12), 6, dt);
-    p.spineX = 0.04 * walkK + 0.09 * runK + this.accelLean;
+    p.spineX = 0.04 * walkK + 0.09 * runK + this.accelLean + 0.16 * up - 0.05 * down;
     // look into the turn ahead of the body, and bank a little into it
     p.headY = clamp(turnLeft * 0.35 + this.turnVel * 0.06, -0.45, 0.45);
     this.bank = damp(this.bank, clamp(-this.turnVel * this.speed * 0.012, -0.12, 0.12), 6, dt);
@@ -440,7 +456,7 @@ export class Player {
       const stepIdx = Math.floor(this.walkPhase / Math.PI);
       if (stepIdx !== this.lastStep) {
         this.lastStep = stepIdx;
-        this.game.audio.footstep(AREA.onDeck(this.pos.x, this.pos.z) ? 'wood' : AREA.wading?.(this.pos.x, this.pos.z) ? 'water' : 'grass');
+        this.game.audio.footstep(AREA.onDeck(this.pos.x, this.pos.z) || onStairs ? 'wood' : AREA.wading?.(this.pos.x, this.pos.z) ? 'water' : 'grass');
       }
     } else this.lastStep = Math.floor(this.walkPhase / Math.PI);
     p.lShoulderZ = 0.08;
