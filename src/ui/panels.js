@@ -3,6 +3,7 @@ import { POND_FISH, LAKE_FISH, RIVER_FISH, COAST_FISH, RARITIES } from '../data/
 import { AREAS, AREA_BY_ID } from '../data/areas.js';
 import { AREA } from '../world/area.js';
 import { gearSVG, fishSVG, coinSVG, stars } from './icons.js';
+import { cleanCode, prettyCode, fetchCloudSave } from '../cloud.js';
 
 const AREA_FISH = { pond: POND_FISH, lake: LAKE_FISH, river: RIVER_FISH, coast: COAST_FISH };
 
@@ -57,6 +58,11 @@ export class Panels {
   close() {
     if (!this.current) return;
     if (this.current === 'title') return;
+    if (TITLE_SUBS.includes(this.current)) {
+      this.current = null;
+      this.show('title');
+      return;
+    }
     this.current = null;
     this.backdrop.classList.remove('in');
     setTimeout(() => {
@@ -67,7 +73,7 @@ export class Panels {
   }
 
   render() {
-    const map = { shop: () => this.shop(), tackle: () => this.tackle(), map: () => this.map(), log: () => this.log(), pause: () => this.pause(), title: () => this.title() };
+    const map = { shop: () => this.shop(), tackle: () => this.tackle(), map: () => this.map(), log: () => this.log(), pause: () => this.pause(), title: () => this.title(), options: () => this.options(), code: () => this.enterCode() };
     this.backdrop.innerHTML = '';
     const panel = map[this.current]();
     this.backdrop.appendChild(panel);
@@ -352,37 +358,16 @@ export class Panels {
     const g = this.game;
     const st = g.save.data.settings;
     const body = el(`<div class="pause">
-      <div class="settings">
-        ${slider('master', 'Master volume', st.master)}
-        ${slider('music', 'Music', st.music)}
-        ${slider('sfx', 'Sound effects', st.sfx)}
-        <label class="set"><span>Rhythm timing offset <b class="off-val">${st.offsetMs} ms</b></span><input type="range" min="-150" max="150" step="5" value="${st.offsetMs}" data-k="offsetMs"></label>
-        <p class="tiny">If notes feel late, nudge the offset positive. If they feel early, go negative.</p>
-      </div>
-      <div class="controls">
-        <h4>Controls</h4>
-        <ul>
-          <li><kbd>W A S D</kbd> walk / row</li>
-          <li><kbd>Shift</kbd> jog</li>
-          <li><kbd>Hold click</kbd> charge cast, release to throw</li>
-          <li><kbd>Click</kbd> when the bobber dunks to hook</li>
-          <li><kbd>Scroll ↓ / ↑</kbd> hit the reel notes</li>
-          <li><kbd>Q</kbd> <kbd>E</kbd> look left / right (or <kbd>← →</kbd>, right-drag)</li>
-          <li><kbd>F</kbd> talk / board / step off</li>
-          <li><kbd>I</kbd> tackle box · <kbd>Tab</kbd> fish log · <kbd>M</kbd> map</li>
-        </ul>
-      </div>
+      ${settingsHTML(st)}
+      ${controlsHTML()}
+      <div class="code-slot"></div>
       <div class="pause-actions">
         <button class="buy" data-act="resume">Resume</button>
         <button class="buy ghost" data-act="reset">Reset save</button>
       </div>
     </div>`);
-    body.querySelectorAll('input[type=range]').forEach((inp) => inp.addEventListener('input', () => {
-      const k = inp.dataset.k;
-      st[k] = Number(inp.value);
-      if (k === 'offsetMs') body.querySelector('.off-val').textContent = `${st.offsetMs} ms`;
-      g.applySettings();
-    }));
+    this.bindSettings(body);
+    body.querySelector('.code-slot').replaceWith(this.gameCodeSection());
     body.querySelector('[data-act="resume"]').addEventListener('click', () => this.close());
     const reset = body.querySelector('[data-act="reset"]');
     reset.addEventListener('click', () => {
@@ -403,13 +388,207 @@ export class Panels {
     const hasSave = g.save.data.stats.caught > 0 || g.save.data.money > 0;
     const p = el(`<div class="title">
       <div class="logo">
-        <h1>Pond Hopper</h1>
+        <h1 aria-label="Pond Hopper">${hopLetters('Pond Hopper')}</h1>
       </div>
       <button class="start">${hasSave ? 'Continue' : 'Start fishing'}</button>
+      <div class="title-more">
+        <button class="start alt" data-act="code">Enter game code</button>
+        <button class="start alt" data-act="options">Options</button>
+      </div>
+      ${g.save.data.cloudCode ? `<div class="title-code">Game code <b>${prettyCode(g.save.data.cloudCode)}</b></div>` : ''}
     </div>`);
     p.querySelector('.start').addEventListener('click', () => g.start());
+    p.querySelector('[data-act="code"]').addEventListener('click', () => this.show('code'));
+    p.querySelector('[data-act="options"]').addEventListener('click', () => this.show('options'));
     return p;
   }
+
+  // ---------- options (from the title screen) ----------
+  options() {
+    const g = this.game;
+    const body = el(`<div class="pause">
+      ${settingsHTML(g.save.data.settings)}
+      ${controlsHTML()}
+      <div class="code-slot"></div>
+      <div class="pause-actions"><button class="buy" data-act="back">Back</button></div>
+    </div>`);
+    this.bindSettings(body);
+    body.querySelector('.code-slot').replaceWith(this.gameCodeSection());
+    body.querySelector('[data-act="back"]').addEventListener('click', () => this.close());
+    return this.frame('Options', 'pause-panel', body);
+  }
+
+  bindSettings(body) {
+    const g = this.game;
+    const st = g.save.data.settings;
+    body.querySelectorAll('input[type=range]').forEach((inp) => inp.addEventListener('input', () => {
+      const k = inp.dataset.k;
+      st[k] = Number(inp.value);
+      if (k === 'offsetMs') body.querySelector('.off-val').textContent = `${st.offsetMs} ms`;
+      g.applySettings();
+    }));
+  }
+
+  // "Your game code": make one, or show it with a copy button and sync status.
+  gameCodeSection() {
+    const g = this.game;
+    const cloud = g.cloud;
+    const box = el('<div class="code-box"></div>');
+    const ago = (ms) => {
+      const s = Math.round((Date.now() - ms) / 1000);
+      return s < 10 ? 'just now' : s < 90 ? `${s} s ago` : `${Math.round(s / 60)} min ago`;
+    };
+    const draw = (msg = '') => {
+      if (!box.isConnected && box.dataset.drawn) {
+        cloud.onChange = null;
+        return;
+      }
+      box.dataset.drawn = '1';
+      const code = cloud.code;
+      if (!code) {
+        box.innerHTML = `<h4>Play on another computer</h4>
+          <p class="tiny">Get a game code, then enter it on the title screen of any other computer to pick up right where you left off.</p>
+          <div class="code-row"><button class="buy" data-act="make">Get my game code</button><span class="code-msg">${msg}</span></div>`;
+        box.querySelector('[data-act="make"]').addEventListener('click', async (e) => {
+          e.target.disabled = true;
+          e.target.textContent = 'Making your code...';
+          try {
+            await cloud.link();
+            draw();
+          } catch (err) {
+            draw(err.message === 'offline' ? "You're offline. Try again when you're connected." : "Couldn't reach the save server. Try again in a moment.");
+          }
+        });
+        return;
+      }
+      const status = cloud.error ? (cloud.error === 'offline' ? 'Offline: saving here, will sync when you reconnect' : "Couldn't sync, retrying...")
+        : cloud.lastSync ? `Synced ${ago(cloud.lastSync)}` : 'Syncs as you play';
+      box.innerHTML = `<h4>Your game code</h4>
+        <div class="code-row"><span class="code-big">${prettyCode(code)}</span><button class="buy ghost" data-act="copy">Copy</button></div>
+        <p class="tiny">Enter it on the title screen of another computer to continue there. <span class="code-msg">${msg || status}</span><br>Keep it to yourself: anyone with the code can load this save.</p>`;
+      box.querySelector('[data-act="copy"]').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(prettyCode(code));
+          draw('Copied!');
+        } catch (e) {
+          draw('Select the code and copy it.');
+        }
+      });
+    };
+    cloud.onChange = () => draw();
+    draw();
+    return box;
+  }
+
+  // ---------- enter a game code (from the title screen) ----------
+  enterCode() {
+    const g = this.game;
+    const body = el(`<div class="code-enter">
+      <p>Played on another computer? Enter its game code to continue that progress here.</p>
+      <input class="code-input" maxlength="9" placeholder="ABCD-2345" autocomplete="off" spellcheck="false" aria-label="Game code">
+      <p class="code-msg"></p>
+      <div class="pause-actions">
+        <button class="buy ghost" data-act="back">Back</button>
+        <button class="buy" data-act="load">Load game</button>
+      </div>
+    </div>`);
+    const input = body.querySelector('.code-input');
+    const msg = body.querySelector('.code-msg');
+    const load = body.querySelector('[data-act="load"]');
+    let armedFor = null;
+    const say = (text, bad = false) => {
+      msg.textContent = text;
+      msg.classList.toggle('bad', bad);
+    };
+    input.addEventListener('input', () => {
+      // tidy as you type: capitals, a dash after four characters
+      const raw = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+      input.value = raw.length > 4 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw;
+      armedFor = null;
+      load.textContent = 'Load game';
+      load.classList.remove('danger');
+      say('');
+    });
+    const go = async () => {
+      const code = cleanCode(input.value);
+      if (!code) {
+        say('Game codes are 8 letters and numbers, like ABCD-2345 (no O, I, L, 0 or 1).', true);
+        return;
+      }
+      if (code === g.save.data.cloudCode) {
+        say("That's already this computer's game code. Just hit Continue!");
+        return;
+      }
+      load.disabled = true;
+      say('Looking up that code...');
+      let remote;
+      try {
+        remote = await fetchCloudSave(code);
+      } catch (e) {
+        load.disabled = false;
+        say(navigator.onLine === false ? "You're offline. Connect to the internet to load a game code." : "Couldn't reach the save server. Try again in a moment.", true);
+        return;
+      }
+      load.disabled = false;
+      if (!remote) {
+        say('No game found for that code. Check it and try again.', true);
+        return;
+      }
+      // don't silently throw away progress made on this computer
+      if (g.save.hasProgress && armedFor !== code) {
+        armedFor = code;
+        const r = remote.data;
+        say(`Found it: ${r.stats?.caught ?? 0} fish caught, ${r.money ?? 0} coins. Loading replaces the progress on this computer.`);
+        load.textContent = 'Replace and load';
+        load.classList.add('danger');
+        return;
+      }
+      g.save.adopt(remote.data, code);
+      say('Loaded! Starting up...');
+      setTimeout(() => location.reload(), 500);
+    };
+    load.addEventListener('click', go);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') go();
+    });
+    body.querySelector('[data-act="back"]').addEventListener('click', () => this.close());
+    setTimeout(() => input.focus(), 50);
+    return this.frame('Enter game code', 'code-panel', body);
+  }
+}
+
+// Each letter in its own span so they can hop one after another.
+function hopLetters(text) {
+  let i = 0;
+  return [...text].map((ch) => (ch === ' ' ? ' ' : `<span aria-hidden="true" style="--i:${i++}">${ch}</span>`)).join('');
+}
+
+const TITLE_SUBS = ['options', 'code'];
+
+function settingsHTML(st) {
+  return `<div class="settings">
+    ${slider('master', 'Master volume', st.master)}
+    ${slider('music', 'Music', st.music)}
+    ${slider('sfx', 'Sound effects', st.sfx)}
+    <label class="set"><span>Rhythm timing offset <b class="off-val">${st.offsetMs} ms</b></span><input type="range" min="-150" max="150" step="5" value="${st.offsetMs}" data-k="offsetMs"></label>
+    <p class="tiny">If notes feel late, nudge the offset positive. If they feel early, go negative.</p>
+  </div>`;
+}
+
+function controlsHTML() {
+  return `<div class="controls">
+    <h4>Controls</h4>
+    <ul>
+      <li><kbd>W A S D</kbd> walk / row</li>
+      <li><kbd>Shift</kbd> jog</li>
+      <li><kbd>Hold click</kbd> charge cast, release to throw</li>
+      <li><kbd>Click</kbd> when the bobber dunks to hook</li>
+      <li><kbd>Scroll ↓ / ↑</kbd> hit the reel notes</li>
+      <li><kbd>Q</kbd> <kbd>E</kbd> look left / right (or <kbd>← →</kbd>, right-drag)</li>
+      <li><kbd>F</kbd> talk / board / step off</li>
+      <li><kbd>I</kbd> tackle box · <kbd>Tab</kbd> fish log · <kbd>M</kbd> map</li>
+    </ul>
+  </div>`;
 }
 
 function slider(k, label, v) {

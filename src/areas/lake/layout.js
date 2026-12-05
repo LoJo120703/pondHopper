@@ -14,6 +14,7 @@ export const TENT = { x: -9.5, z: 40, rotY: 2.4 };
 export const TABLE = { x: -1, z: 39.5, rotY: 0.3 };
 export const FLAG = { x: -11, z: 24 };
 export const LANTERN = { x: 0.2, z: 16.5 };
+export const SIGN = { x: -1.6, z: 18 }; // "Lake Mirren" welcome sign by the dock
 
 const deckRects = [
   { minX: DOCK.x - DOCK.width / 2 + 0.2, maxX: DOCK.x + DOCK.width / 2 - 0.2, minZ: DOCK.zEnd - 0.1, maxZ: DOCK.zLand + 0.4 },

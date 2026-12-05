@@ -1,0 +1,23 @@
+rules_version = '2';
+
+// Pond Hopper cloud saves (see src/cloud.js). There are no accounts: a save is
+// reachable only by its exact game code, so saves can be fetched one at a time
+// but never listed or searched.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /saves/{code} {
+      // 8 characters from the game's code alphabet (no O, I, L, 0 or 1)
+      function validCode() {
+        return code.matches('^[A-HJKMNP-Z2-9]{8}$');
+      }
+
+      allow get: if validCode();
+      allow create, update: if validCode()
+        && request.resource.data.keys().hasOnly(['data', 'updated'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 200000
+        && request.resource.data.updated is timestamp;
+      allow list, delete: if false;
+    }
+  }
+}

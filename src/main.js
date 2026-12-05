@@ -18,6 +18,7 @@ import { CameraRig } from './camera.js';
 import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
 import { Save } from './save.js';
+import { CloudSync } from './cloud.js';
 import { DevMode } from './dev.js';
 import { HUD } from './ui/hud.js';
 import { Panels } from './ui/panels.js';
@@ -88,6 +89,7 @@ function clearDeckPoint(x, z) {
 class Game {
   async init() {
     this.save = new Save();
+    this.cloud = new CloudSync(this.save);
     const s = this.save.data;
     // boot into the saved area (falls back to the pond if something's off)
     // (dev mode can visit any playable area, unlocked or not)
@@ -177,6 +179,7 @@ class Game {
     } catch (e) { /* private mode */ }
     if (autostart) this.start(true);
     else this.panels.show('title');
+    this.pullNewerProgress();
     document.getElementById('loading').classList.add('done');
     renderer.setAnimationLoop(() => this.frame());
   }
@@ -456,6 +459,15 @@ class Game {
     setTimeout(() => location.reload(), 1400);
   }
 
+  // Linked to a game code and played further on another computer? Take that
+  // progress before starting (only while still on the title screen).
+  async pullNewerProgress() {
+    const remote = await this.cloud.newerInCloud();
+    if (!remote || this.mode !== 'title') return;
+    this.save.adopt(remote.data, this.save.data.cloudCode);
+    location.reload();
+  }
+
   resetSave() {
     this.save.reset();
     location.reload();
@@ -651,6 +663,7 @@ class Game {
     }
 
     if (this.mode === 'title') {
+      if (input.hit('Escape') && this.panels.open !== 'title') this.panels.close();
       AREA.titleCamera(t, this.camera);
       player.update(dt, t, input, cam.yaw, false);
       boat.update(dt, t, null);

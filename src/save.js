@@ -17,32 +17,57 @@ const DEFAULTS = () => ({
   tutorialDone: false,
   visited: [],
   dev: null, // { prevMoney } while dev mode is on
+  cloudCode: null, // game code this save syncs to (see cloud.js)
+  savedAt: 0, // ms timestamp of the last write, to tell which copy is newer
 });
+
+// Fill in anything an older (or another computer's) save is missing.
+function fromStored(parsed) {
+  const base = DEFAULTS();
+  const data = {
+    ...base,
+    ...parsed,
+    equipped: { ...base.equipped, ...parsed.equipped },
+    stats: { ...base.stats, ...parsed.stats },
+    settings: { ...base.settings, ...parsed.settings },
+  };
+  // older saves tracked the tutorial with a single flag
+  if (parsed.seenTutorial && !parsed.visited) data.visited = ['pond'];
+  return data;
+}
 
 export class Save {
   constructor() {
     this.data = DEFAULTS();
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        const base = DEFAULTS();
-        this.data = {
-          ...base,
-          ...parsed,
-          equipped: { ...base.equipped, ...parsed.equipped },
-          stats: { ...base.stats, ...parsed.stats },
-          settings: { ...base.settings, ...parsed.settings },
-        };
-        // older saves tracked the tutorial with a single flag
-        if (parsed.seenTutorial && !parsed.visited) this.data.visited = ['pond'];
-      }
+      if (raw) this.data = fromStored(JSON.parse(raw));
     } catch (e) {
       console.warn('save load failed', e);
     }
   }
 
+  // Anything worth keeping beyond a fresh start? (asks before overwriting it)
+  get hasProgress() {
+    const d = this.data;
+    return d.stats.caught > 0 || d.money > 0 || d.boats.length > 0 || d.owned.length > DEFAULTS().owned.length;
+  }
+
   write() {
+    this.data.savedAt = Date.now();
+    this.dirty = true; // the cloud sync picks this up
+    try {
+      localStorage.setItem(KEY, JSON.stringify(this.data));
+    } catch (e) {
+      console.warn('save failed', e);
+    }
+  }
+
+  // Take over a save from the cloud (keeps its savedAt, so it isn't pushed straight back).
+  adopt(data, cloudCode) {
+    this.data = fromStored(data);
+    this.data.cloudCode = cloudCode;
+    this.dirty = false;
     try {
       localStorage.setItem(KEY, JSON.stringify(this.data));
     } catch (e) {

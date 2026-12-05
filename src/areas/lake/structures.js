@@ -5,7 +5,7 @@ import { part, merge, textTexture } from '../../util/geo.js';
 import { toon } from '../../world/materials.js';
 import { waveHeight } from '../../world/water.js';
 import { heightAt, POINT, CHANNEL } from './terrain.js';
-import { DECK_Y, DOCK, PLATFORM, FIRE, TENT, TABLE, FLAG, LANTERN, SHACK } from './layout.js';
+import { DECK_Y, DOCK, PLATFORM, FIRE, TENT, TABLE, FLAG, LANTERN, SHACK, SIGN } from './layout.js';
 
 const PLANKS = ['#a98a6a', '#9c7d5e', '#b39473', '#93765a', '#a88866'];
 const box = new THREE.BoxGeometry(1, 1, 1);
@@ -180,13 +180,14 @@ export function createCampProps() {
   lamp.position.copy(glass.position);
 
   // welcome sign
-  const signPost = part(box, '#4d3a2a', { x: -1.6, y: heightAt(-1.6, 18) + 0.7, z: 18, sx: 0.1, sy: 1.4, sz: 0.1 });
+  const signPost = part(box, '#4d3a2a', { x: SIGN.x, y: heightAt(SIGN.x, SIGN.z) + 0.7, z: SIGN.z, sx: 0.1, sy: 1.4, sz: 0.1 });
   parts.push(signPost);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.6), toon(0xffffff, {
     map: textTexture(['LAKE MIRREN', 'camp island'], { width: 420, height: 150, font: '700 48px Fredoka, sans-serif', bg: '#f3e2b8', fg: '#2f4a7a', border: '#4d3a2a', radius: 14 }),
     side: THREE.DoubleSide,
   }));
-  sign.position.set(-1.6, heightAt(-1.6, 18) + 1.45, 18);
+  sign.position.set(SIGN.x, heightAt(SIGN.x, SIGN.z) + 1.45, SIGN.z);
+  addCollider(SIGN.x, SIGN.z, 0.12); // the post
   sign.rotation.y = 0.25;
 
   const group = new THREE.Group();

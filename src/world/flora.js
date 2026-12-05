@@ -163,7 +163,11 @@ export function bushes(rng, spots, flora = DEFAULT_FLORA) {
     const list = spots.filter((_, i) => i % 2 === vi);
     if (!list.length) return;
     const mesh = new THREE.InstancedMesh(g, mat, list.length);
-    list.forEach((s, i) => mesh.setMatrixAt(i, compose(s.x, s.y, s.z, rng() * 6, s.s ?? 0.8 + rng() * 0.8)));
+    list.forEach((s, i) => {
+      const sc = s.s ?? 0.8 + rng() * 0.8;
+      mesh.setMatrixAt(i, compose(s.x, s.y, s.z, rng() * 6, sc));
+      addPost(s.x, s.z, 0.85 * sc, { boat: false }); // bushes are solid too
+    });
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);

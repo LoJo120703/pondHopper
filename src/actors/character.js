@@ -17,6 +17,8 @@ function mesh(geo, mat, x = 0, y = 0, z = 0) {
   return m;
 }
 
+const _ik = new THREE.Vector3();
+
 export function createCharacter(look = {}) {
   const L = { ...DEFAULT_LOOK, ...look };
   const mats = {
@@ -188,6 +190,31 @@ export function createCharacter(look = {}) {
     },
     snap() {
       Object.assign(cur, pose);
+    },
+    // Put hand i (0 = the arm at -x, 1 = +x) on a world point, blended in by w.
+    // Exact for the rig: shoulder rotates X then Z, the elbow bends about X.
+    reach(i, target, w = 1) {
+      const a = arms[i], pre = i ? 'r' : 'l';
+      torso.updateWorldMatrix(true, false);
+      const v = torso.worldToLocal(_ik.copy(target)).sub(a.shoulder.position);
+      const U = 0.3, F = 0.27;
+      const d = Math.min(U + F - 0.002, Math.max(0.1, v.length()));
+      v.setLength(d);
+      const e = Math.acos(Math.min(1, Math.max(-1, (U * U + F * F - d * d) / (2 * U * F)))) - Math.PI;
+      const hy = -U - F * Math.cos(e), hz = -F * Math.sin(e);
+      const R = Math.hypot(v.y, v.z), del = Math.atan2(v.y, v.z);
+      const c = Math.acos(Math.min(1, Math.max(-1, hz / R)));
+      // two ways to swing the shoulder; take the one nearer arms-forward
+      const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
+      const s1 = wrap(c - del), s2 = wrap(-c - del);
+      const sx = Math.abs(s1 + 1) < Math.abs(s2 + 1) ? s1 : s2;
+      const wy = v.y * Math.cos(sx) + v.z * Math.sin(sx);
+      const sz = Math.atan2(-v.x / hy, wy / hy);
+      cur[pre + 'ShoulderX'] += (sx - cur[pre + 'ShoulderX']) * w;
+      cur[pre + 'ShoulderZ'] += (sz - cur[pre + 'ShoulderZ']) * w;
+      cur[pre + 'ElbowX'] += (e - cur[pre + 'ElbowX']) * w;
+      a.shoulder.rotation.set(cur[pre + 'ShoulderX'], 0, cur[pre + 'ShoulderZ']);
+      a.elbow.rotation.x = cur[pre + 'ElbowX'];
     },
   };
 }

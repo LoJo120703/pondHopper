@@ -6,6 +6,7 @@ import { walkOverlap } from '../world/colliders.js';
 import { damp, dampAngle, clamp } from '../util/noise.js';
 
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const _grip = new THREE.Vector3();
 
 const WALK = 3.0;
 const RUN = 5.2;
@@ -50,6 +51,7 @@ export class Player {
     this.showing = false;
     this.rowPhase = 0;
     this.rowing = 0;
+    this.oarHold = 0; // 0..1, how firmly the hands are on the oar grips
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.heading;
   }
@@ -104,8 +106,17 @@ export class Player {
     // bank into turns on foot (settles upright in the boat)
     if (this.mode !== 'foot') this.bank = damp(this.bank, 0, 8, dt);
     this.root.rotation.z = this.bank;
-    this.rod.root.visible = !this.showing;
     this.char.apply(dt, this.mode === 'foot' ? 11 : 14);
+    // rowing: hands on the oar grips (the rod is laid down in the boat meanwhile)
+    const boat = this.game.boat;
+    const onOars = this.mode === 'boat' && !this.transition && boat.oars?.length && !boat.poling &&
+      boat.rowing > 0.05 && this.fishingState === 'idle' && !this.showing;
+    this.oarHold = damp(this.oarHold, onOars ? 1 : 0, 10, dt);
+    if (this.oarHold > 0.01 && boat.oars?.length) {
+      this.root.updateWorldMatrix(true, true);
+      boat.oars.forEach(({ oar, sx }) => this.char.reach(sx < 0 ? 0 : 1, oar.userData.grip.getWorldPosition(_grip), this.oarHold));
+    }
+    this.rod.root.visible = !this.showing && this.oarHold < 0.5;
   }
 
   // Move along moveDir. At an edge, slide along it (trying directions turned
@@ -331,14 +342,15 @@ export class Player {
     p.lAnkleX = p.rAnkleX = 1.45 - SEAT_KNEE; // boots flat on the floor
     p.bodyY = -0.38;
     if (boat.rowing > 0.05) {
-      // both hands on the oars, pulling in a loop
-      const ph = boat.rowPhase;
-      const pull = Math.sin(ph);
-      p.lShoulderX = p.rShoulderX = -1.15 - pull * 0.45;
-      p.lShoulderZ = 0.55;
-      p.rShoulderZ = -0.55;
-      p.lElbowX = p.rElbowX = -0.4 - Math.max(0, pull) * 0.7;
-      p.spineX = 0.12 - pull * 0.22;
+      // the hands ride the oar grips (solved in update); lean into the push
+      // as the grips go forward and sit back up at the catch
+      const d = (boat.oarDrive[0] + boat.oarDrive[1]) / 2;
+      const reachOut = -Math.cos(boat.rowPhase) * d;
+      p.lShoulderX = p.rShoulderX = -1.2;
+      p.lShoulderZ = 0.3;
+      p.rShoulderZ = -0.3;
+      p.lElbowX = p.rElbowX = -0.6;
+      p.spineX = 0.1 + reachOut * 0.16;
     } else {
       p.lShoulderX = -0.2;
       p.lShoulderZ = 0.15;

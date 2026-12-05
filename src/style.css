@@ -333,18 +333,58 @@ button { font-family: var(--font); cursor: pointer; }
 
 /* title */
 .title { display: flex; flex-direction: column; align-items: center; gap: 26px; pointer-events: auto; }
-.logo { text-align: center; animation: logoIn 1s cubic-bezier(.3, 1.4, .5, 1); }
+.logo { text-align: center; }
 .logo h1 {
   margin: 0; font-size: clamp(56px, 9vw, 118px); line-height: 0.95; color: var(--cream); letter-spacing: 1px;
   text-shadow: 0 5px 0 var(--ink), 4px 5px 0 var(--ink), -4px 5px 0 var(--ink), 0 -3px 0 var(--ink), 4px 0 0 var(--ink), -4px 0 0 var(--ink), 0 14px 30px rgba(0, 0, 0, 0.35);
 }
 @keyframes logoIn { from { transform: translateY(-30px) scale(0.9); opacity: 0; } }
+/* after the drop-in: the whole logo bobs gently, and the letters hop one after
+   another in a ripple every few seconds, squashing a little as they land */
+.logo { animation: logoIn 1s cubic-bezier(.3, 1.4, .5, 1), logoBob 4.5s ease-in-out 1s infinite; }
+.logo h1 span {
+  display: inline-block; transform-origin: 50% 100%;
+  animation: letterHop 3.6s ease-in-out infinite; animation-delay: calc(1.1s + var(--i) * 0.075s);
+}
+@keyframes logoBob { 50% { transform: translateY(-5px) rotate(-0.6deg); } }
+@keyframes letterHop {
+  0%, 26%, 100% { transform: translateY(0) scale(1, 1); }
+  3% { transform: translateY(1px) scale(1.06, 0.92); }
+  9% { transform: translateY(-13px) scale(0.97, 1.05); }
+  16% { transform: translateY(0) scale(1.05, 0.93); }
+  21% { transform: translateY(-2px) scale(1, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo, .logo h1 span { animation: none; }
+}
 .start {
   padding: 16px 42px; font-size: 26px; font-weight: 700; border-radius: 22px; border: 4px solid var(--ink); background: var(--gold); color: var(--ink);
   box-shadow: 0 6px 0 var(--ink), var(--shadow); animation: breathe 2.2s ease-in-out infinite;
 }
 .start:hover { background: #ffc94d; }
 @keyframes breathe { 50% { transform: scale(1.05); } }
+.title-more { display: flex; gap: 14px; margin-top: -8px; }
+.start.alt { padding: 9px 22px; font-size: 18px; border-width: 3px; border-radius: 16px; background: var(--cream); box-shadow: 0 4px 0 var(--ink), var(--shadow); animation: none; }
+.start.alt:hover { background: #fff; transform: translateY(-2px); }
+.title-code { font-size: 15px; font-weight: 600; color: var(--cream); text-shadow: 0 2px 0 var(--ink), 0 0 10px rgba(0, 0, 0, 0.4); margin-top: -10px; }
+.title-code b { letter-spacing: 2px; }
+/* game codes */
+.code-box { grid-column: 1 / -1; padding: 14px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.55); border: 2px dashed rgba(74, 54, 38, 0.35); }
+.code-box h4 { margin: 0 0 6px; }
+.code-box .tiny { margin-top: 6px; }
+.code-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.code-big { font: 700 30px/1.1 ui-monospace, Consolas, monospace; letter-spacing: 4px; color: var(--teal-dark); user-select: all; }
+.code-msg { font-size: 13px; font-weight: 600; color: var(--teal-dark); }
+.code-msg.bad { color: var(--red); }
+.code-panel { width: min(520px, calc(94vw / var(--ui, 1))); }
+.code-enter { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.code-enter p { margin: 0; }
+.code-enter .pause-actions { width: 100%; }
+.code-input {
+  width: 10ch; padding: 10px 14px; font: 700 34px ui-monospace, Consolas, monospace; letter-spacing: 4px; text-align: center; text-transform: uppercase;
+  color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: 14px; outline: none; pointer-events: auto;
+}
+.code-input:focus { border-color: var(--teal); box-shadow: 0 0 0 4px rgba(42, 157, 143, 0.25); }
 .backdrop:has(.title) { background: linear-gradient(180deg, rgba(40, 70, 90, 0.15), rgba(40, 60, 40, 0.35)); backdrop-filter: none; }
 
 .star { font-size: inherit; }

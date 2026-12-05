@@ -241,11 +241,14 @@ function buildHull(spec, group, { bowCap = false } = {}) {
   }
 }
 
+// An oar pivots in its oarlock at the group origin: the loom runs inboard to
+// the grip (where the rower's hand goes) and outboard to the blade.
+const OAR_INBOARD = 0.56;
 function createOar() {
   const g = new THREE.Group();
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 2.1, 6), toon('#d9b27a'));
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 2.3, 6), toon('#d9b27a'));
   shaft.rotation.z = Math.PI / 2;
-  shaft.position.x = 0.75;
+  shaft.position.x = 0.65;
   shaft.castShadow = true;
   g.add(shaft);
   const blade = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 0.16), toon('#3f9aa0'));
@@ -254,9 +257,10 @@ function createOar() {
   g.add(blade);
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.22, 6), toon('#8d5c36'));
   grip.rotation.z = Math.PI / 2;
-  grip.position.x = -0.22;
+  grip.position.x = -OAR_INBOARD;
   g.add(grip);
   g.userData.blade = blade;
+  g.userData.grip = grip;
   return g;
 }
 
@@ -271,7 +275,9 @@ function buildRowboat(group) {
   for (const [t, c] of [[0.18, '#a8744a'], [0.47, '#b98455'], [0.74, '#a8744a']]) {
     parts.push(part(box, c, { y: S.rimY(t) - 0.14, z: -S.L / 2 + t * S.L, sx: S.halfWidth(t) * 2 - 0.06, sy: 0.05, sz: 0.3 }));
   }
-  for (const sx of [-1, 1]) parts.push(part(box, '#5a5d63', { x: sx * (S.halfWidth(0.47) + 0.02), y: S.rimY(0.47) + 0.06, z: -S.L / 2 + 0.47 * S.L, sx: 0.05, sy: 0.12, sz: 0.05 }));
+  // oarlocks sit ahead of the rower, who faces the bow and pushes the grips forward
+  const LOCK_T = 0.54;
+  for (const sx of [-1, 1]) parts.push(part(box, '#5a5d63', { x: sx * (S.halfWidth(LOCK_T) + 0.02), y: S.rimY(LOCK_T) + 0.14, z: -S.L / 2 + LOCK_T * S.L, sx: 0.05, sy: 0.28, sz: 0.05 }));
   const fittings = new THREE.Mesh(merge(parts), toon(0xffffff, { vertexColors: true }));
   fittings.receiveShadow = fittings.castShadow = true;
   group.add(fittings);
@@ -283,7 +289,7 @@ function buildRowboat(group) {
   const oars = [];
   for (const sx of [-1, 1]) {
     const pivot = new THREE.Group();
-    pivot.position.set(sx * (S.halfWidth(0.47) + 0.02), S.rimY(0.47) + 0.1, -S.L / 2 + 0.47 * S.L);
+    pivot.position.set(sx * (S.halfWidth(LOCK_T) + 0.02), S.rimY(LOCK_T) + 0.3, -S.L / 2 + LOCK_T * S.L);
     const oar = createOar();
     oar.scale.x = sx;
     pivot.add(oar);
@@ -611,6 +617,7 @@ export class Boat {
     this.angVel = 0;
     this.rowPhase = 0;
     this.rowing = 0;
+    this.oarDrive = [0, 0]; // per oar (left x<0, right x>0): +1 pulls ahead, -1 backs water
     this.throttle = 0;
     this.rpm = 0;
     this.steer = 0;
@@ -1017,6 +1024,12 @@ export class Boat {
   driveOars(dt, throttle, turn) {
     const active = Math.abs(throttle) > 0 || Math.abs(turn) > 0;
     this.rowing = damp(this.rowing, active ? 1 : 0, 6, dt);
+    // each oar strokes its own way: both ahead to go forward, both back to
+    // reverse, one ahead and one back to spin (+x is the boat's left side)
+    this.oars.forEach(({ sx }, i) => {
+      const want = active ? clamp(throttle + turn * sx, -1, 1) : this.oarDrive[i];
+      this.oarDrive[i] = damp(this.oarDrive[i], want, 8, dt);
+    });
     if (active) {
       const prev = this.rowPhase;
       this.rowPhase += dt * Math.PI * 2 * 0.85;
@@ -1100,11 +1113,14 @@ export class Boat {
   }
 
   animateOars() {
-    this.oars.forEach(({ pivot, sx }) => {
-      const ph = this.rowPhase;
-      const sweep = this.rowing * Math.cos(ph) * 0.55;
-      // deeper in the water during the power half of the stroke
-      const dip = 0.2 + this.rowing * Math.sin(ph) * 0.2 + (1 - this.rowing) * 0.1;
+    const ph = this.rowPhase;
+    this.oars.forEach(({ pivot, sx }, i) => {
+      const d = this.oarDrive[i] * this.rowing;
+      // the blade is in the water for the first half of the cycle and moves
+      // toward the stern while it is (toward the bow when backing water),
+      // then lifts and swings back for the next catch
+      const sweep = -d * Math.cos(ph) * 0.42;
+      const dip = 0.28 + Math.abs(d) * Math.sin(ph) * 0.22 + (1 - this.rowing) * 0.1;
       pivot.rotation.set(0, sx * sweep, -sx * dip);
     });
   }

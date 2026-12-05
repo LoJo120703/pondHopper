@@ -5,7 +5,7 @@ import { toon, addWind } from '../../world/materials.js';
 import { waveHeight } from '../../world/water.js';
 import { forest, bushes, grass, flowers, reeds, lilyPads, rocks, compose, DEFAULT_FLORA } from '../../world/flora.js';
 import { heightAt, shoreDistance, pointDist, inBay, CAMP, ISLETS, POINT } from './terrain.js';
-import { DOCK, SHACK, FIRE, TENT, TABLE } from './layout.js';
+import { DOCK, SHACK, FIRE, TENT, TABLE, SIGN } from './layout.js';
 
 const LAKE_FLORA = {
   ...DEFAULT_FLORA,
@@ -24,6 +24,7 @@ function campReserved(x, z) {
   if (Math.hypot(x - FIRE.x, z - FIRE.z) < 4) return true;
   if (Math.hypot(x - TENT.x, z - TENT.z) < 2.6) return true;
   if (Math.hypot(x - TABLE.x, z - TABLE.z) < 2) return true;
+  if (Math.hypot(x - SIGN.x, z - SIGN.z) < 3.2) return true; // keep the welcome sign in the open
   return false;
 }
 
