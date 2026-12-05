@@ -23,7 +23,7 @@ export const AREAS = [
   {
     id: 'coast', name: 'Saltmarsh Coast', x: 735, y: 335, fee: 6000, boat: 'boat_bass', playable: true,
     needs: { area: 'river', species: 6 },
-    desc: "Spartina marsh, oyster bars and grass flats on the Gulf. Work the tides from Dot's stilt fish camp, pole a skiff across the flats, and sight-cast to tailing redfish.",
+    desc: "Spartina marsh, oyster bars and grass flats on the Gulf. Fish out of Dot's stilt fish camp, pole a skiff across the flats, and sight-cast to tailing redfish.",
     fish: 10,
   },
   {

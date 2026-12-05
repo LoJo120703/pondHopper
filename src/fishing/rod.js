@@ -51,12 +51,12 @@ export function createRod() {
   foot.position.z = -0.04;
   reel.add(foot);
   const crank = new THREE.Group();
-  crank.position.x = 0.045;
+  crank.position.x = -0.045; // on the cranking hand's side, away from the rod hand
   const arm = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.08), toon('#3a3a3a'));
   arm.position.z = 0.04;
   crank.add(arm);
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.017, 6, 4), toon('#1f1f1f'));
-  knob.position.set(0.015, 0, 0.08);
+  knob.position.set(-0.015, 0, 0.08);
   crank.add(knob);
   reel.add(crank);
   root.add(reel);

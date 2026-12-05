@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addPost as addCollider } from '../../world/colliders.js';
 import { mulberry32 } from '../../util/noise.js';
 import { part, merge, textTexture } from '../../util/geo.js';
 import { toon } from '../../world/materials.js';
@@ -38,7 +39,10 @@ export function createLakeDock() {
     addPost(DOCK.x + DOCK.width / 2 + 0.04, z, DECK_Y - 0.06);
   }
   const pw = PLATFORM.width / 2 + 0.05;
-  for (const [x, z] of [[-pw, PLATFORM.zMin], [pw, PLATFORM.zMin], [-pw, PLATFORM.zMax], [pw, PLATFORM.zMax]]) addPost(PLATFORM.x + x, z, DECK_Y + 0.6);
+  for (const [x, z] of [[-pw, PLATFORM.zMin], [pw, PLATFORM.zMin], [-pw, PLATFORM.zMax], [pw, PLATFORM.zMax]]) {
+    addPost(PLATFORM.x + x, z, DECK_Y + 0.6);
+    addCollider(PLATFORM.x + x, z, 0.14);
+  }
   for (const sx of [-1, 1]) {
     parts.push(part(box, '#7d6450', { x: DOCK.x + sx * (DOCK.width / 2 + 0.03), y: DECK_Y - 0.13, z: (DOCK.zEnd + DOCK.zLand) / 2, sx: 0.07, sy: 0.2, sz: DOCK.zLand - DOCK.zEnd }));
     parts.push(part(box, '#7d6450', { x: PLATFORM.x + sx * (PLATFORM.width / 2 + 0.03), y: DECK_Y - 0.13, z: (PLATFORM.zMin + PLATFORM.zMax) / 2, sx: 0.07, sy: 0.2, sz: PLATFORM.zMax - PLATFORM.zMin }));
@@ -275,6 +279,8 @@ export function createBuoys() {
       const k = s / len;
       const cx = ax + (bx - ax) * k, cz = az + (bz - az) * k;
       spots.push({ x: cx + nx * 16, z: cz + nz * 16, red: true }, { x: cx - nx * 16, z: cz - nz * 16, red: false });
+      addCollider(cx + nx * 16, cz + nz * 16, 0.42, { walk: false });
+      addCollider(cx - nx * 16, cz - nz * 16, 0.42, { walk: false });
     }
   }
   const geo = merge([

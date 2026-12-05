@@ -1,12 +1,11 @@
 import { baseHeight, waterDepthAt, HAMMOCK } from './terrain.js';
-import { TIDE } from './tide.js';
 
 // Dot's Fish Camp stands on stilts on the west bank of Camp Creek, right where
 // it opens onto the flats. A boardwalk runs back across the marsh to the
-// hammock, and a float dock (which rides the tide) holds the boats.
+// hammock, and a float dock holds the boats.
 // Heading h faces (sin h, 0, cos h): 0 = south, toward the flats.
 export const DECK_Y = 1.75; // stilt deck height above mean water
-export const FLOAT_Y = 0.36; // the float dock rides on the water, whatever the tide
+export const FLOAT_Y = 0.36; // the float dock rides on the water
 export const DECK = { minX: -8, maxX: 1, minZ: 26.5, maxZ: 39 };
 export const GANGWAY = { minX: 1, maxX: 4.2, minZ: 31.8, maxZ: 33.6 };
 export const FLOAT = { minX: 4.2, maxX: 11, minZ: 31.4, maxZ: 34 };
@@ -50,6 +49,13 @@ function blocked(x, z, radius = 0.3) {
 }
 
 // on foot: the camp deck, the boardwalk, the float dock and the hammock
+// Outside the walkable zone (dry land you just aren't allowed onto, as
+// opposed to water or a prop). The player slows near it and gets a hint.
+export function pastWalkEdge(x, z) {
+  return !onDeck(x, z) && Math.hypot(x - HAMMOCK.x, z - HAMMOCK.z) >= HAMMOCK.r - 1.5 && baseHeight(x, z) > 0;
+}
+export const WALK_EDGE_LINE = "Nothin' out there but sucking marsh mud. Stay on the boards, hon.";
+
 export function walkable(x, z) {
   if (onDeck(x, z)) return !blocked(x, z);
   if (Math.hypot(x - HAMMOCK.x, z - HAMMOCK.z) < HAMMOCK.r - 1.5) return baseHeight(x, z) > 0.45;
@@ -61,14 +67,13 @@ export function wading() {
 }
 
 export function groundY(x, z) {
-  const tide = TIDE.level;
   if (inRect(FLOAT, x, z)) return FLOAT_Y;
   if (inRect(GANGWAY, x, z)) {
     const k = (x - GANGWAY.minX) / (GANGWAY.maxX - GANGWAY.minX);
-    return DECK_Y - tide + (FLOAT_Y - (DECK_Y - tide)) * k;
+    return DECK_Y + (FLOAT_Y - DECK_Y) * k;
   }
-  if (inRect(DECK, x, z) || inRect(BOARDWALK, x, z) || (x > BOARDWALK.maxX - 0.1 && x < BOARDWALK.maxX + 0.5 && z > BOARDWALK.minZ && z < BOARDWALK.maxZ)) return DECK_Y - tide;
-  return baseHeight(x, z) - tide;
+  if (inRect(DECK, x, z) || inRect(BOARDWALK, x, z) || (x > BOARDWALK.maxX - 0.1 && x < BOARDWALK.maxX + 0.5 && z > BOARDWALK.minZ && z < BOARDWALK.maxZ)) return DECK_Y;
+  return baseHeight(x, z);
 }
 
 // boats bump into the stilts and the float

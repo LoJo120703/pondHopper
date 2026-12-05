@@ -203,7 +203,7 @@ export const COAST_FISH = [
   {
     id: 'redfish', name: 'Redfish', rarity: 'uncommon', value: 88, lbs: [3, 14], size: 0.78, shape: 'drum', sight: true,
     colors: { back: '#8a5a3a', side: '#d98a4a', belly: '#f4e6d0', fin: '#c9784a', accent: '#1d1612' }, pattern: 'tailspot',
-    blurb: 'Copper-bronze with a black spot on the tail. Tails in the grass on a flooding tide, pushing for crabs.', fight: { ...COAST_FIGHT, holds: 0.3, runAdd: 0.12 },
+    blurb: 'Copper-bronze with a black spot on the tail. Tails in the shallows along the grass, pushing for crabs.', fight: { ...COAST_FIGHT, holds: 0.3, runAdd: 0.12 },
   },
   {
     id: 'flounder', name: 'Southern Flounder', rarity: 'uncommon', value: 76, lbs: [1, 8], size: 0.62, shape: 'flounder',
@@ -238,7 +238,7 @@ export const COAST_FISH = [
   {
     id: 'copperback', name: 'Old Copperback', rarity: 'legendary', value: 2600, lbs: [38, 52], size: 1.6, shape: 'drum', sight: true, sightOnly: true,
     colors: { back: '#6a3f22', side: '#c9783a', belly: '#f2dcc0', fin: '#a85a2e', accent: '#140e0a' }, pattern: 'tailspots',
-    blurb: "Marsh legend. A bull red with a tail full of spots. Dot says he only tails at dawn on a flood tide, and he won't look at anything but gold or a crab.", fight: { ...COAST_FIGHT, holds: 0.5, doubles: 0.35, missMul: 1.75, staminaMul: 1.55 },
+    blurb: "Marsh legend. A bull red with a tail full of spots. Dot says he only tails at dawn on the grass flats, and he won't look at anything but gold or a crab.", fight: { ...COAST_FIGHT, holds: 0.5, doubles: 0.35, missMul: 1.75, staminaMul: 1.55 },
   },
 ];
 

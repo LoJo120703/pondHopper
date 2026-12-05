@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addPost as addCollider } from '../../world/colliders.js';
 import { mulberry32 } from '../../util/noise.js';
 import { part, merge, textTexture } from '../../util/geo.js';
 import { toon } from '../../world/materials.js';
@@ -45,6 +46,7 @@ export function createDock() {
     const h = top - bottom;
     parts.push(part(post, '#5b3b24', { x, y: bottom + h / 2, z, sy: h }));
     if (withCap) parts.push(part(cap, '#4a2f1d', { x, y: top, z }));
+    if (top > DECK_Y) addCollider(x, z, 0.15);
   };
   for (let z = DOCK.zEnd + 0.4; z <= DOCK.zLand; z += 2.6) {
     addPost(-DOCK.width / 2 - 0.05, z, DECK_Y - 0.06, false);

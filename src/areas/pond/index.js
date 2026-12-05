@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { heightAt, waterDepthAt, shoreDistance, createTerrain, SHORE_Z } from './terrain.js';
-import { walkable, groundY, onDeck, SPAWN, BOAT_MOOR, DOCK_SOLIDS, SHOP_SPOT, SHACK, DOCK, PLATFORM, DECK_Y } from './layout.js';
+import { walkable, pastWalkEdge, WALK_EDGE_LINE, groundY, onDeck, SPAWN, BOAT_MOOR, DOCK_SOLIDS, SHOP_SPOT, SHACK, DOCK, PLATFORM, DECK_Y } from './layout.js';
 import { createProps } from './props.js';
 import { createDock } from './dock.js';
 import { createShack } from '../../world/shack.js';
@@ -23,6 +23,8 @@ export const pondArea = {
   waterDepthAt,
   shoreDistance,
   walkable,
+  pastWalkEdge,
+  walkEdgeLine: WALK_EDGE_LINE,
   groundY,
   onDeck,
   spawn: SPAWN,

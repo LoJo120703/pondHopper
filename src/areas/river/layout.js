@@ -50,6 +50,13 @@ function blocked(x, z, radius = 0.3) {
 export const MAX_WADE = 0.62;
 
 // on foot: the mill bank, the dock, and the gravel bars (knee-deep at most)
+// Outside the walkable zone (dry land you just aren't allowed onto, as
+// opposed to water or a prop). The player slows near it and gets a hint.
+export function pastWalkEdge(x, z) {
+  return !onDeck(x, z) && Math.hypot(x - MILL_ZONE.x, z - MILL_ZONE.z) >= MILL_ZONE.r && !wadeSpotAt(x, z, 6) && heightAt(x, z) > 0.15;
+}
+export const WALK_EDGE_LINE = 'Too steep and overgrown to get through there.';
+
 export function walkable(x, z) {
   if (onDeck(x, z)) return true;
   const h = heightAt(x, z);

@@ -28,16 +28,27 @@ export function createCharacter(look = {}) {
   const body = new THREE.Group(); // bobs while walking
   root.add(body);
 
-  // legs
+  // legs: hip -> thigh, knee -> shin, ankle -> boot
   const legs = [];
+  const knees = [];
+  const ankles = [];
   for (const sx of [-1, 1]) {
     const hip = new THREE.Group();
     hip.position.set(sx * 0.12, 0.8, 0);
-    hip.add(mesh(new THREE.CapsuleGeometry(0.088, 0.5, 4, 8), mats.pants, 0, -0.36, 0));
-    const boot = mesh(new THREE.BoxGeometry(0.17, 0.13, 0.27), mats.boots, 0, -0.74, 0.04);
-    hip.add(boot);
+    hip.add(mesh(new THREE.CapsuleGeometry(0.09, 0.22, 4, 8), mats.pants, 0, -0.18, 0));
+    const knee = new THREE.Group();
+    knee.position.y = -0.37;
+    hip.add(knee);
+    knee.add(mesh(new THREE.SphereGeometry(0.088, 8, 6), mats.pants));
+    knee.add(mesh(new THREE.CapsuleGeometry(0.084, 0.2, 4, 8), mats.pants, 0, -0.17, 0));
+    const ankle = new THREE.Group();
+    ankle.position.y = -0.37;
+    knee.add(ankle);
+    ankle.add(mesh(new THREE.BoxGeometry(0.17, 0.13, 0.27), mats.boots, 0, 0, 0.04));
     body.add(hip);
     legs.push(hip);
+    knees.push(knee);
+    ankles.push(ankle);
   }
 
   // torso
@@ -137,7 +148,7 @@ export function createCharacter(look = {}) {
   const pose = {
     lShoulderX: 0, lShoulderZ: 0.08, lElbowX: -0.15,
     rShoulderX: 0, rShoulderZ: -0.08, rElbowX: -0.15,
-    lLegX: 0, rLegX: 0, spineX: 0, spineY: 0, headX: 0, headY: 0, bodyY: 0,
+    lLegX: 0, rLegX: 0, lKneeX: 0, rKneeX: 0, lAnkleX: 0, rAnkleX: 0, spineX: 0, spineY: 0, headX: 0, headY: 0, bodyY: 0,
   };
   const cur = { ...pose };
 
@@ -148,6 +159,8 @@ export function createCharacter(look = {}) {
     head,
     arms: { left: arms[0], right: arms[1] },
     legs,
+    knees,
+    ankles,
     pose,
     // Blend current joints toward pose. speed is a damping rate.
     apply(dt, speed = 12) {
@@ -165,6 +178,10 @@ export function createCharacter(look = {}) {
       arms[1].elbow.rotation.x = cur.rElbowX;
       legs[0].rotation.x = cur.lLegX;
       legs[1].rotation.x = cur.rLegX;
+      knees[0].rotation.x = cur.lKneeX;
+      knees[1].rotation.x = cur.rKneeX;
+      ankles[0].rotation.x = cur.lAnkleX;
+      ankles[1].rotation.x = cur.rAnkleX;
       torso.rotation.set(cur.spineX, cur.spineY, 0);
       head.rotation.set(cur.headX, cur.headY, 0);
       body.position.y = cur.bodyY;

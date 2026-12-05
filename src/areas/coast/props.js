@@ -5,6 +5,7 @@ import { toon, addWind } from '../../world/materials.js';
 import { compose, forest, rocks, DEFAULT_FLORA, roundTreeGeo } from '../../world/flora.js';
 import { baseHeight, creekAt, OYSTERS, HAMMOCK, BARRIER_Z, flatsEdge } from './terrain.js';
 import { DECK, BOARDWALK, FLOAT } from './layout.js';
+import { addPost } from '../../world/colliders.js';
 
 const COAST_FLORA = {
   ...DEFAULT_FLORA,
@@ -124,7 +125,10 @@ function palms(rng, spots) {
     const list = spots.filter((_, i) => i % geos.length === vi);
     if (!list.length) return;
     const mesh = new THREE.InstancedMesh(g, mat, list.length);
-    list.forEach((s, i) => mesh.setMatrixAt(i, compose(s.x, s.y, s.z, rng() * 6.3, s.s ?? 1)));
+    list.forEach((s, i) => {
+      mesh.setMatrixAt(i, compose(s.x, s.y, s.z, rng() * 6.3, s.s ?? 1));
+      addPost(s.x, s.z, 0.28 * (s.s ?? 1), { boat: false }); // palm trunk
+    });
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -226,7 +230,11 @@ export function createCoastProps() {
   group.add(palms(rng, [...palmSpots, ...palmsOut]));
   const oakGeo = liveOakGeo(rng);
   const oakMesh = new THREE.InstancedMesh(oakGeo, addWind(toon(0xffffff, { vertexColors: true }), 0.003, 0.8), Math.max(1, oakSpots.length + oaks.length));
-  [...oakSpots, ...oaks].forEach((s, i) => oakMesh.setMatrixAt(i, compose(s.x, s.y, s.z, rng() * 6.3, 1 + rng() * 0.3)));
+  [...oakSpots, ...oaks].forEach((s, i) => {
+    const sc = 1 + rng() * 0.3;
+    oakMesh.setMatrixAt(i, compose(s.x, s.y, s.z, rng() * 6.3, sc));
+    addPost(s.x, s.z, 0.38 * sc, { boat: false }); // live oak trunk
+  });
   oakMesh.castShadow = oakMesh.receiveShadow = true;
   group.add(oakMesh);
   group.add(forest(rng, pines, COAST_FLORA, 1));

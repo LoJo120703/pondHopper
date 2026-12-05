@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clearColliders } from './colliders.js';
 import { createWater } from './water.js';
 import { createSky, createClouds } from './sky.js';
 import { createParticles } from './particles.js';
@@ -60,6 +61,7 @@ export function createWorld(scene, game) {
   scene.add(water.mesh);
   water.setHoles(AREA.hotspots);
 
+  clearColliders();
   const built = AREA.build(scene, game);
   // painted structure shadows on the water (the water shader doesn't sample shadow maps)
   const shadowRects = built.shadowRects || [];

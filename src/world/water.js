@@ -46,7 +46,7 @@ function bakeRiverTextures(sample, minX, minZ, size, RES) {
 }
 
 // bias: metres added before encoding, so ground a little above the water still
-// has a (negative) depth the shader can bring back as the tide comes in.
+// has a (negative) depth the shader can use.
 function bakeDepthTexture(heightAt, minX, minZ, size, RES, bias = 0) {
   const data = new Uint8Array(RES * RES);
   for (let j = 0; j < RES; j++) {
@@ -99,10 +99,12 @@ const fragmentShader = /* glsl */ `
   uniform vec4 uShadowRects[4];
   uniform vec2 uShadowOffset;
   uniform vec3 uHoles[5];
+  // the player's boat: water isn't drawn inside its hull
+  uniform vec4 uHull; // x, z, heading, length (length 0 = off)
+  uniform float uHullW[9]; // half-widths from stern (0) to bow (8)
   uniform sampler2D uFlow;
   uniform float uFlowOn;
   uniform float uDepthBias;
-  uniform float uTide;
   uniform float uFlats;
   varying vec3 vWorld;
   #include <common>
@@ -160,10 +162,24 @@ const fragmentShader = /* glsl */ `
 
   void main() {
     vec2 p = vWorld.xz;
+    if (uHull.w > 0.0) {
+      vec2 d = p - uHull.xy;
+      vec2 fwd = vec2(sin(uHull.z), cos(uHull.z));
+      float ht = dot(d, fwd) / uHull.w + 0.5;
+      if (ht > 0.0 && ht < 1.0) {
+        float fi = ht * 8.0;
+        int i0 = int(floor(fi));
+        float hw = 0.0;
+        for (int k = 0; k < 8; k++) {
+          if (k == i0) hw = mix(uHullW[k], uHullW[k + 1], fi - float(k));
+        }
+        if (abs(d.x * fwd.y - d.y * fwd.x) < hw) discard;
+      }
+    }
     float t = uTime;
     vec2 uv = (p - uBoundsMin) / uBoundsSize;
     float enc = texture2D(uDepth, uv).r;
-    float depth = max(0.0, enc * enc * 16.0 - uDepthBias + uTide);
+    float depth = max(0.0, enc * enc * 16.0 - uDepthBias);
     gFlow = uFlowOn > 0.5 ? (texture2D(uFlow, uv).rg * 2.0 - 1.0) * 4.0 : vec2(0.0);
     float spd = length(gFlow);
     gPh0 = fract(t / 3.0);
@@ -285,10 +301,11 @@ export function createWater(palette, sunDir, bounds) {
       uShadowRects: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) },
       uShadowOffset: { value: new THREE.Vector2(0, 0) },
       uHoles: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector3(0, 0, 0.001)) },
+      uHull: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uHullW: { value: new Array(9).fill(0) },
       uFlow: { value: null },
       uFlowOn: { value: 0 },
       uDepthBias: { value: bounds.depthBias || 0 },
-      uTide: { value: 0 },
       uFlats: { value: bounds.depthBias ? 1 : 0 },
     },
   ]);
@@ -329,6 +346,15 @@ export function createWater(palette, sunDir, bounds) {
     setShadowRects(rects, offset) {
       rects.slice(0, 4).forEach((r, i) => uniforms.uShadowRects.value[i].set(r.minX, r.minZ, r.maxX, r.maxZ));
       uniforms.uShadowOffset.value.set(offset.x, offset.y);
+    },
+    // hull = { x, z, heading, L, widths: 9 half-widths stern->bow } or null
+    setHull(hull) {
+      if (!hull) {
+        uniforms.uHull.value.w = 0;
+        return;
+      }
+      uniforms.uHull.value.set(hull.x, hull.z, hull.heading, hull.L);
+      if (hull.widths) for (let i = 0; i < 9; i++) uniforms.uHullW.value[i] = hull.widths[i];
     },
     setHoles(list) {
       list.slice(0, 5).forEach((h, i) => uniforms.uHoles.value[i].set(h.x, h.z, h.r * 1.3));

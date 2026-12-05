@@ -136,7 +136,8 @@ button { font-family: var(--font); cursor: pointer; }
 .backdrop.in { opacity: 1; }
 .backdrop.in .panel { transform: none; opacity: 1; }
 .panel {
-  width: min(980px, 94vw); max-height: 90vh; display: flex; flex-direction: column; background: var(--cream); border: 4px solid var(--ink); border-radius: 30px;
+  /* the UI is zoomed by --ui, and zoom scales vw/vh too, so divide it back out */
+  width: min(980px, calc(94vw / var(--ui, 1))); max-height: calc(92vh / var(--ui, 1)); display: flex; flex-direction: column; background: var(--cream); border: 4px solid var(--ink); border-radius: 30px;
   box-shadow: 0 8px 0 var(--ink), 0 20px 60px rgba(30, 20, 10, 0.4); transform: translateY(24px) scale(0.96); opacity: 0;
   transition: transform 0.35s cubic-bezier(.3, 1.4, .5, 1), opacity 0.2s; overflow: hidden;
 }
@@ -301,16 +302,18 @@ button { font-family: var(--font); cursor: pointer; }
 .map-side .buy { margin-top: auto; }
 
 /* fish log */
-.log { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.log-panel { width: min(1180px, calc(96vw / var(--ui, 1))); }
+.log { display: flex; flex-direction: column; gap: 10px; min-height: 0; flex: 1; }
 .log-head { display: flex; justify-content: space-between; font-size: 15px; color: var(--ink-soft); }
 .log-head b { color: var(--ink); }
-.log-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; overflow-y: auto; max-height: 66vh; padding: 4px; pointer-events: auto; }
-.log-card { position: relative; padding: 12px; background: #fff; border: 3px solid var(--rar); border-radius: 20px; text-align: center; }
+.log-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; overflow-y: auto; flex: 1; min-height: 0; padding: 4px; pointer-events: auto; }
+.log-card { position: relative; padding: 10px 10px 8px; background: #fff; border: 3px solid var(--rar); border-radius: 20px; text-align: center; }
 .log-card.unknown { border-color: rgba(74, 54, 38, 0.2); background: var(--paper); }
 .log-rar { position: absolute; top: 10px; left: 10px; padding: 1px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; color: #fff; letter-spacing: 0.5px; }
 .log-card.unknown .log-rar { opacity: 0.6; }
-.log-fish { height: 100px; display: grid; place-items: center; }
-.log-card h3 { margin: 0; font-size: 18px; }
+.log-fish { height: 76px; display: grid; place-items: center; }
+.log-fish svg { max-height: 76px; width: auto; }
+.log-card h3 { margin: 0; font-size: 17px; }
 .log-stars { font-size: 13px; }
 .log-meta { display: flex; justify-content: center; gap: 12px; font-size: 12px; margin: 4px 0; color: var(--ink-soft); }
 .log-meta b { color: var(--ink); }
@@ -355,10 +358,6 @@ button { font-family: var(--font); cursor: pointer; }
 .zone-name.flash { animation: zoneFlash 1.2s ease-out; }
 @keyframes zoneFlash { 0% { color: #fff; text-shadow: 0 0 8px var(--teal); } 100% { color: var(--teal-dark); } }
 
-/* tide gauge (coast) */
-.tide-chip { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; padding: 2px 12px 2px 6px; border-radius: 999px; background: rgba(255, 248, 234, 0.82); border: 2px solid rgba(74, 54, 38, 0.5); }
-.tide-curve { fill: none; stroke: #3fa7d6; stroke-width: 2.5; opacity: 0.7; }
-.tide-dot { fill: #2f7a8a; stroke: #fff8ea; stroke-width: 1.5; }
 
 /* motor boat speedometer */
 .speedo {

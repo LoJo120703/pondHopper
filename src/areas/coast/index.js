@@ -1,14 +1,12 @@
 import * as THREE from 'three';
-import { heightAt, baseHeight, waterDepthAt, shoreDistance, createTerrain, oysterAt, creekAt, tideFlowAt, CREEK_MOUTHS, HAMMOCK, flatsEdge } from './terrain.js';
-import { walkable, groundY, onDeck, SPAWN, BOAT_MOOR, DOCK_SOLIDS, DECK_STEP_RECTS, SHOP_SPOT, SHACK, DECK, BOARDWALK, FLOAT, DECK_Y } from './layout.js';
+import { heightAt, baseHeight, waterDepthAt, shoreDistance, createTerrain, oysterAt, creekAt, CREEK_MOUTHS, HAMMOCK, flatsEdge, BUOY_X } from './terrain.js';
+import { walkable, pastWalkEdge, WALK_EDGE_LINE, groundY, onDeck, SPAWN, BOAT_MOOR, DOCK_SOLIDS, DECK_STEP_RECTS, SHOP_SPOT, SHACK, DECK, BOARDWALK, FLOAT, DECK_Y } from './layout.js';
 import { createCoastProps } from './props.js';
-import { createCampDeck, createCampSign, createFloatDock, createGangway, createChannelMarkers, createOldPilings, createCrabFloats, createDeckLamp } from './structures.js';
+import { createCampDeck, createCampSign, createFloatDock, createGangway, createChannelMarkers, createOldPilings, createCrabFloats, createDeckLamp, createBoundaryBuoys } from './structures.js';
 import { createStringLights } from '../lake/structures.js';
 import { createShack } from '../../world/shack.js';
 import { createCharacter } from '../../actors/character.js';
 import { COAST_FISH, FISH_BY_ID, RARITIES } from '../../data/fish.js';
-import { DAY_LENGTH } from '../../world/daycycle.js';
-import { TIDE, TIDE_RANGE, setTideClock, nextTurns, tideStage } from './tide.js';
 import { createSightFish } from './sight.js';
 
 const HOTSPOTS = [
@@ -21,11 +19,11 @@ const HOTSPOTS = [
 
 export const ZONES = {
   camp: { name: "Dot's Fish Camp", fish: { speckledtrout: 2, ladyfish: 1.5, sheepshead: 1.6, redfish: 0.8, blackdrum: 0.6 } },
-  creeks: { name: 'Tidal Creeks', fish: { speckledtrout: 2, redfish: 1.6, flounder: 1.6, blackdrum: 0.8, sheepshead: 0.5 } },
+  creeks: { name: 'Marsh Creeks', fish: { speckledtrout: 2, redfish: 1.6, flounder: 1.6, blackdrum: 0.8, sheepshead: 0.5 } },
   mouths: { name: 'Creek Mouths', fish: { speckledtrout: 2, redfish: 1.8, flounder: 2.2, ladyfish: 1, blackdrum: 0.9, jack: 0.5 } },
   oysters: { name: 'Oyster Bars', fish: { sheepshead: 2.6, blackdrum: 1.6, redfish: 1.6, speckledtrout: 1, flounder: 0.6 } },
   flats: { name: 'Grass Flats', fish: { speckledtrout: 2.6, redfish: 1.6, ladyfish: 1.4, bonnethead: 0.7, jack: 0.5, spanishmack: 0.4 } },
-  grass: { name: 'Flooded Grass', fish: { redfish: 3.2, speckledtrout: 0.6, sheepshead: 0.6, blackdrum: 0.5 } },
+  grass: { name: 'Grass Edges', fish: { redfish: 3.2, speckledtrout: 0.6, sheepshead: 0.6, blackdrum: 0.5 } },
   channel: { name: 'Oyster Pass Channel', fish: { ladyfish: 2.2, speckledtrout: 1.5, spanishmack: 1.6, jack: 0.9, blackdrum: 0.8, redfish: 0.5 } },
   bay: { name: 'Open Bay', fish: { ladyfish: 2, spanishmack: 2, jack: 1.1, speckledtrout: 1 } },
 };
@@ -38,7 +36,8 @@ function zoneIdAt(x, z) {
   if (CREEK_MOUTHS.some((m) => Math.hypot(x - m.x, z - m.z) < 26)) return 'mouths';
   if (c && c.s < 1.5) return 'creeks';
   const h = baseHeight(x, z);
-  if (h > 0.03) return 'grass';
+  // the skinny water hugging the spartina, where the reds tail
+  if (h > -0.32 && z - flatsEdge(x) < 30) return 'grass';
   if (h > -1.3) return 'flats';
   return 'bay';
 }
@@ -54,21 +53,24 @@ export const coastArea = {
   boatKind: 'motor',
   preferBoat: 'boat_skiff',
   fogFar: 520,
-  tide: TIDE,
+  flats: true, // poling skiff, aground rescue
+  // the bay runs on forever east and west, so buoy lines close it off
+  bounds: { minX: -BUOY_X, maxX: BUOY_X, minZ: -260, maxZ: 345, soft: 20, hard: 28, warning: "Nothin' past the buoys but sandbars and sharks, hon. Turn it around!" },
 
   heightAt,
   waterDepthAt,
   shoreDistance,
   walkable,
+  pastWalkEdge,
+  walkEdgeLine: WALK_EDGE_LINE,
   groundY,
   onDeck,
-  tideFlowAt,
   oysterAt,
   spawn: SPAWN,
   boatMoor: BOAT_MOOR,
   dockSolids: DOCK_SOLIDS,
   deckRects: DECK_STEP_RECTS,
-  // depth is baked at mean tide with a bias so drained ground still has a height; the shader adds the tide
+  // depth is baked with a bias so exposed mud still has a height
   water: { heightAt: baseHeight, minX: -450, minZ: -300, size: 900, res: 900, segments: 320, depthBias: 1.2 },
   hotspots: HOTSPOTS,
   fish: COAST_FISH,
@@ -80,16 +82,9 @@ export const coastArea = {
     spot: SHOP_SPOT,
     prompt: "Talk to Dot: Fish Camp",
     lines(night, caught) {
-      const stage = tideStage();
       if (night) return ['Reds go quiet after dark. Specks don\'t.', 'Mind them oyster bars in the dark, hon.', 'Old Copperback tails at first light. Be out there.'];
-      if (caught === 0) return ["Welcome to Dot's! Skiffs are out back.", 'Watch the tide gauge. Everything out here runs on it.', 'See a tail wave in the grass? Cast ahead of it, not on it.'];
-      const tide = {
-        High: 'High water! Reds are up in the grass, tailing.',
-        Low: 'Dead low. Fish are stacked in the creek holes.',
-        Flooding: 'Tide\'s coming in. Work the grass edges.',
-        Ebbing: 'Falling tide. Creek mouths will be on fire.',
-      }[stage];
-      return [tide, 'Rinse that freshwater reel or the salt will eat it.', 'Run the motor across the flats and you\'ll spook every red in the county.', 'Pole quiet (R) and cast ahead of the fish.'];
+      if (caught === 0) return ["Welcome to Dot's! Skiffs are out back.", 'Reds tail in the skinny water along the grass. Pole in quiet.', 'See a tail wave in the grass? Cast ahead of it, not on it.'];
+      return ['Creek mouths are always worth a few casts.', 'Rinse that freshwater reel or the salt will eat it.', 'Run the motor across the flats and you\'ll spook every red in the county.', 'Pole quiet (R) and cast ahead of the fish.'];
     },
   },
 
@@ -114,23 +109,15 @@ export const coastArea = {
     return lure.salt ? 1 : 1.45;
   },
 
-  // Tides decide who's where: reds push into the grass on high water, the
-  // creek mouths fire on the ebb, and at dead low everybody's in the holes.
   pickFish({ x, z, lure, night, dayT, rng = Math.random }) {
     const zid = zoneIdAt(x, z);
     const zone = ZONES[zid];
     const hot = this.hotspotAt(x, z);
-    const tideK = TIDE.level / TIDE_RANGE;
-    const ebbing = TIDE.rate < 0;
     const entries = Object.entries(zone.fish).map(([id, w]) => {
       const sp = FISH_BY_ID[id];
       let weight = RARITIES[sp.rarity].weight * w * (lure.rarityMult?.[sp.rarity] ?? 1) * (lure.speciesMult?.[id] ?? 1);
       if (sp.sightOnly) weight = 0;
       if (hot && sp.rarity !== 'common') weight *= 1.8;
-      if (zid === 'grass' && id === 'redfish') weight *= 0.6 + Math.max(0, tideK) * 1.6;
-      if (zid === 'mouths' && ebbing) weight *= 1.6;
-      if ((zid === 'creeks' || zid === 'channel') && tideK < -0.5) weight *= 1.5;
-      if (zid === 'flats' && tideK < -0.6 && id !== 'speckledtrout') weight *= 0.6;
       if (night && (id === 'redfish' || id === 'bonnethead')) weight *= 0.4;
       if (night && id === 'speckledtrout') weight *= 1.5;
       if (isDawn(dayT) && (id === 'redfish' || id === 'jack')) weight *= 1.4;
@@ -215,16 +202,14 @@ export const coastArea = {
   titleCamera(t, camera) {
     const a = t * 0.03 + 2.6;
     camera.position.set(-2 + Math.sin(a) * 30, 9 + Math.sin(t * 0.1) * 1.2, 34 + Math.cos(a) * 30);
-    camera.lookAt(-3, 2.6 - TIDE.level, 32);
+    camera.lookAt(-3, 2.6, 32);
   },
 
   build(scene, game) {
     const s = game.save.data;
-    // start the tide where we left it (new saves begin on a rising tide)
-    s.tideClock ??= 0.06;
-    setTideClock(s.tideClock);
+    delete s.tideClock; // left over from when the coast had tides
 
-    // Everything rooted in the ground goes in `land`, which sinks as the tide comes in.
+    // Everything rooted in the ground goes in `land`.
     const land = new THREE.Group();
     land.name = 'land';
     scene.add(land);
@@ -256,42 +241,26 @@ export const coastArea = {
     const lights = createStringLights(porch, lamp.top.clone(), 0.5);
     land.add(lights.group);
 
-    // floating things ride the water, so they stay out of the land group
     const floatDock = createFloatDock();
     scene.add(floatDock);
     const gangway = createGangway();
+    gangway.update();
     scene.add(gangway.group);
     const floats = createCrabFloats();
     scene.add(floats.mesh);
+    const buoys = createBoundaryBuoys(BUOY_X);
+    scene.add(buoys.mesh);
 
     sight = createSightFish(scene, game);
     led = null;
 
-    const applyTide = () => {
-      land.position.y = -TIDE.level;
-      land.updateMatrixWorld(true);
-      gangway.update(TIDE.level);
-      if (game.world) game.world.water.uniforms.uTide.value = TIDE.level;
-    };
-    applyTide();
-
-    let hudT = 0;
     return {
       update(dt, t, focus, world) {
-        s.tideClock += dt / DAY_LENGTH;
-        setTideClock(s.tideClock);
-        applyTide();
         floats.update(t);
+        buoys.update(t);
         const night = world?.night ?? 0;
         lights.setGlow(night);
         if (world && game.mode === 'play') sight.update(dt, t, focus);
-        hudT -= dt;
-        if (hudT <= 0 && game.ui) {
-          hudT = 0.5;
-          const { toHigh, toLow } = nextTurns();
-          const rising = TIDE.rate > 0;
-          game.ui.setTide?.({ level: TIDE.level / TIDE_RANGE, stage: tideStage(), rising, hours: (rising ? toHigh : toLow) * 24, next: rising ? 'high' : 'low' });
-        }
       },
       keeper: { char: keeper, rotY: SHACK.rotY },
       lamps: [

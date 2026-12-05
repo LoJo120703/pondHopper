@@ -1,14 +1,12 @@
 import * as THREE from 'three';
 import { fbm, smoothstep } from '../../util/noise.js';
 import { createGridTerrainMesh } from '../../world/terrain-mesh.js';
-import { TIDE } from './tide.js';
 
 // Saltmarsh Coast: a Florida Panhandle marsh flat. North (-z) is the mainland
 // pine flatwoods, then a wide spartina marsh cut by winding tidal creeks, then
 // the grass flats, the bay, and a barrier island out on the horizon (+z).
 //
-// Every height here is at MEAN tide. heightAt() subtracts the tide level, so
-// the land sinks as the water "rises" (see tide.js).
+// The water surface sits at y = 0; every height here is relative to it.
 
 // ---------- creeks ----------
 // [x, z, half-width, bed depth] from the head of the creek down to its mouth.
@@ -26,8 +24,8 @@ export const CREEK_MOUTHS = [
   { x: -140, z: 84, name: 'Mullet Creek Mouth' },
 ];
 
-// Oyster bars: [x, z, length, half-width, angle]. They poke out at low tide and
-// hide just under the surface at high tide, waiting for a careless prop.
+// Oyster bars: [x, z, length, half-width, angle]. Their crowns poke out of the
+// water; the edges hide just under it, waiting for a careless prop.
 export const OYSTERS = [
   [36, 66, 14, 2.1, 0.6], [-14, 60, 10, 1.8, -0.4],
   [182, 92, 16, 2.2, 0.9], [138, 98, 10, 1.8, -0.2],
@@ -38,6 +36,9 @@ export const OYSTERS = [
 
 export const HAMMOCK = { x: -42, z: 34, r: 13 }; // shell-mound island behind the camp
 export const BARRIER_Z = 318;
+// The bay is closed off east and west by buoy lines; past them it shoals up
+// into endless sandbars (see bounds in index.js).
+export const BUOY_X = 265;
 
 // ---------- the analytic base (everything except creeks and oyster bars) ----------
 export function flatsEdge(x) {
@@ -72,6 +73,9 @@ function baseAnalytic(x, z) {
     const dune = 0.4 + (1 - smoothstep(6, 30, across)) * (1.4 + fbm(x * 0.05, z * 0.05, 3) * 3.2);
     h = Math.max(h, h + (dune - h) * (1 - smoothstep(18, 34, across)));
   }
+  // sandbars past the buoy lines: a mix of bare sand and ankle-deep water
+  const sb = smoothstep(BUOY_X + 20, BUOY_X + 36, Math.abs(x));
+  if (sb > 0) h = Math.max(h, h + (0.04 + (fbm(x * 0.03 + 4, z * 0.03, 3) - 0.5) * 0.5 - h) * sb);
   if (z > bz + 30) h = Math.min(h, -3.2);
   // the hammock: a low shell mound with live oaks and cabbage palms
   const hd = Math.hypot(x - HAMMOCK.x, z - HAMMOCK.z);
@@ -188,7 +192,6 @@ function cellAt(x, z) {
   return j * NX + i;
 }
 
-// Height at mean tide.
 export function baseHeight(x, z) {
   const fx = (x - X0) / CELL, fz = (z - Z0) / CELL;
   if (fx < 0 || fz < 0 || fx >= NX - 1 || fz >= NZ - 1) return baseAnalytic(x, z);
@@ -199,10 +202,7 @@ export function baseHeight(x, z) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
-// Live height: the land sinks as the tide comes in.
-export function heightAt(x, z) {
-  return baseHeight(x, z) - TIDE.level;
-}
+export const heightAt = baseHeight;
 
 export function waterDepthAt(x, z) {
   return -heightAt(x, z);
@@ -235,36 +235,6 @@ export function creekAt(x, z) {
   return { creek: CREEK_PATHS[CID[k] - 1], s: CS[k] };
 }
 
-// A gentle tidal flow: in through the creeks on the flood, out on the ebb.
-// Returns m/s. The skiff drifts with it while you pole.
-const _flow = { x: 0, z: 0 };
-export function tideFlowAt(x, z, out = _flow) {
-  const c = creekAt(x, z);
-  out.x = out.z = 0;
-  if (!c || c.s > 2) {
-    // open flats: a slow push toward or away from the marsh
-    const k = TIDE.rate * 0.05;
-    out.z = -k;
-    return out;
-  }
-  // along the creek: find the downstream direction from the nearest samples
-  const S = c.creek.samples;
-  let bi = 0, bd = Infinity;
-  for (let i = 0; i < S.length; i += 2) {
-    const d = (S[i].x - x) ** 2 + (S[i].z - z) ** 2;
-    if (d < bd) {
-      bd = d;
-      bi = i;
-    }
-  }
-  const a = S[Math.max(0, bi - 1)], b = S[Math.min(S.length - 1, bi + 1)];
-  const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-  const speed = -TIDE.rate * 0.18; // ebb (falling) flows out toward the mouth
-  out.x = ((b.x - a.x) / l) * speed;
-  out.z = ((b.z - a.z) / l) * speed;
-  return out;
-}
-
 // ---------- colour ----------
 const C = {
   channel: new THREE.Color('#4a5a4a'),
@@ -287,9 +257,9 @@ const C = {
 export function colorAt(x, z, h, out) {
   const n1 = fbm(x * 0.035, z * 0.035, 3);
   const n2 = fbm(x * 0.25 + 5, z * 0.25 - 2, 2);
-  const hb = h; // meshes are built at mean tide
+  const hb = h;
   if (hb < 0.02) {
-    // under water at mean tide: sand, seagrass beds and mud
+    // under water: sand, seagrass beds and mud
     out.copy(C.sand).lerp(C.seagrass, smoothstep(0.5, 0.62, n1) * smoothstep(0.15, 0.4, -hb) * (1 - smoothstep(1.4, 2.2, -hb)));
     out.lerp(C.mud, smoothstep(0.55, 0.75, n2) * 0.4);
     out.lerp(C.channel, smoothstep(1.0, 2.4, -hb));

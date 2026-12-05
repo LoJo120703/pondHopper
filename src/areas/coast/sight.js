@@ -3,7 +3,6 @@ import { createFishMesh, animateFish } from '../../fishing/fishModel.js';
 import { waveHeight } from '../../world/water.js';
 import { FISH_BY_ID } from '../../data/fish.js';
 import { waterDepthAt, baseHeight } from './terrain.js';
-import { TIDE } from './tide.js';
 
 // Sight fishing. A handful of fish cruise the shallows where you can see them:
 // tailing reds (tail flagging up out of the water), pushing a wake, or just a
@@ -23,8 +22,8 @@ export function createSightFish(scene, game) {
   const _v = new THREE.Vector3();
 
   function pickSpecies(dayT) {
-    // Old Copperback only shows on a flood tide at dawn, and only rarely
-    if (isDawn(dayT) && TIDE.level > 0.1 && !fish.some((f) => f.sp.id === 'copperback') && Math.random() < 0.22) return FISH_BY_ID.copperback;
+    // Old Copperback only shows at dawn, and only rarely
+    if (isDawn(dayT) && !fish.some((f) => f.sp.id === 'copperback') && Math.random() < 0.12) return FISH_BY_ID.copperback;
     const r = Math.random();
     if (r < 0.62) return FISH_BY_ID.redfish;
     if (r < 0.8) return FISH_BY_ID.bonnethead;
@@ -32,7 +31,7 @@ export function createSightFish(scene, game) {
     return FISH_BY_ID.sheepshead;
   }
 
-  // shallow enough to see, deep enough to swim: knee-deep flats and flooded grass
+  // shallow enough to see, deep enough to swim: knee-deep flats and the grass edges
   const goodWater = (x, z) => {
     const d = waterDepthAt(x, z);
     return d > 0.16 && d < 0.95;

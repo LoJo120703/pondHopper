@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../util/noise.js';
 import { part, merge, textTexture } from '../../util/geo.js';
 import { toon } from '../../world/materials.js';
+import { addPost, addRail } from '../../world/colliders.js';
 import { waveHeight } from '../../world/water.js';
 import { baseHeight, CREEK_PATHS, OYSTERS } from './terrain.js';
 import { DECK_Y, FLOAT_Y, DECK, GANGWAY, FLOAT, BOARDWALK, FUEL, BENCH, TRAPS } from './layout.js';
@@ -18,7 +19,7 @@ function meshOf(parts, shadows = true) {
   return m;
 }
 
-// Stilt deck + boardwalk + railings. Lives in the land group (moves with the tide).
+// Stilt deck + boardwalk + railings.
 export function createCampDeck() {
   const rng = mulberry32(51);
   const pick = () => PLANKS[Math.floor(rng() * PLANKS.length)];
@@ -47,6 +48,7 @@ export function createCampDeck() {
   for (let x = DECK.minX + 0.2; x <= DECK.maxX; x += 4.5) parts.push(part(box, '#7a6852', { x, y: DECK_Y - 0.9, z: (DECK.minZ + DECK.maxZ) / 2, sx: 0.08, sy: 0.12, sz: DECK.maxZ - DECK.minZ, rx: 0.12 }));
   // railings, leaving gaps for the boardwalk and the gangway
   const rail = (ax, az, bx, bz) => {
+    addRail(ax, az, bx, bz, 0.06);
     const len = Math.hypot(bx - ax, bz - az);
     const ry = Math.atan2(bx - ax, bz - az);
     parts.push(part(box, '#e8e2d0', { x: (ax + bx) / 2, y: DECK_Y + 0.95, z: (az + bz) / 2, sx: 0.09, sy: 0.08, sz: len, ry }));
@@ -63,6 +65,7 @@ export function createCampDeck() {
   rail(DECK.minX, BOARDWALK.maxZ, DECK.minX, DECK.maxZ);
   // low rails along the boardwalk
   for (const z of [BOARDWALK.minZ, BOARDWALK.maxZ]) {
+    addRail(BOARDWALK.minX, z, BOARDWALK.maxX, z, 0.05);
     parts.push(part(box, '#cfc6b0', { x: (BOARDWALK.minX + BOARDWALK.maxX) / 2, y: DECK_Y + 0.6, z, sx: BOARDWALK.maxX - BOARDWALK.minX, sy: 0.07, sz: 0.07 }));
     for (let x = BOARDWALK.minX + 0.6; x < BOARDWALK.maxX; x += 2.6) parts.push(part(box, '#cfc6b0', { x, y: DECK_Y + 0.3, z, sx: 0.09, sy: 0.6, sz: 0.09 }));
   }
@@ -131,6 +134,7 @@ export function createFloatDock() {
   parts.push(part(new THREE.TorusGeometry(0.3, 0.03, 4, 10, Math.PI), '#1d1d22', { x: FUEL.x - 0.45, y: FLOAT_Y + 0.45, z: FUEL.z, ry: Math.PI / 2 }));
   // guide pilings the float slides up and down on
   for (const [x, z] of [[FLOAT.minX + 0.4, FLOAT.minZ - 0.25], [FLOAT.maxX - 0.2, FLOAT.minZ - 0.25]]) {
+    addPost(x, z, 0.15);
     parts.push(part(post, '#6b5a48', { x, y: 0.4, z, sy: 4.2 }));
     parts.push(part(new THREE.ConeGeometry(0.16, 0.14, 8), '#e8e2d0', { x, y: 2.56, z }));
   }
@@ -141,13 +145,14 @@ export function createFloatDock() {
   return meshOf(parts);
 }
 
-// Hinged gangway from the deck down to the float. It tilts with the tide.
+// Gangway sloping from the deck down to the float.
 export function createGangway() {
   const len = GANGWAY.maxX - GANGWAY.minX;
   const width = GANGWAY.maxZ - GANGWAY.minZ;
   const parts = [];
   for (let x = 0; x < len; x += 0.35) parts.push(part(box, PLANKS[Math.floor(x * 7) % PLANKS.length], { x: x + 0.16, y: -0.05, sx: 0.3, sy: 0.06, sz: width }));
   for (const z of [-width / 2, width / 2]) {
+    addRail(GANGWAY.minX, GANGWAY.minZ + width / 2 + z, GANGWAY.maxX, GANGWAY.minZ + width / 2 + z, 0.05);
     parts.push(part(box, '#e8e2d0', { x: len / 2, y: 0.85, z, sx: len, sy: 0.07, sz: 0.07 }));
     for (let x = 0.2; x < len; x += 1) parts.push(part(box, '#e8e2d0', { x, y: 0.42, z, sx: 0.07, sy: 0.85, sz: 0.07 }));
   }
@@ -157,8 +162,8 @@ export function createGangway() {
   pivot.position.set(GANGWAY.minX, 0, (GANGWAY.minZ + GANGWAY.maxZ) / 2);
   return {
     group: pivot,
-    update(tide) {
-      const top = DECK_Y - tide;
+    update() {
+      const top = DECK_Y;
       pivot.position.y = top;
       const drop = FLOAT_Y - top;
       const ang = Math.atan2(drop, len);
@@ -189,6 +194,7 @@ export function createChannelMarkers() {
   const birds = [];
   spots.forEach((s, i) => {
     const bottom = baseHeight(s.x, s.z) - 0.5;
+    addPost(s.x, s.z, 0.15, { walk: false });
     parts.push(part(post, '#5d4d3c', { x: s.x, y: (2.6 + bottom) / 2, z: s.z, sy: 2.6 - bottom }));
     const signY = 2.2;
     if (s.red) {
@@ -234,6 +240,7 @@ export function createOldPilings() {
       const x = o.x + (rng() - 0.5) * 6, z = o.z + 4 + rng() * 4;
       const bottom = baseHeight(x, z) - 0.6;
       const top = 0.6 + rng() * 1.2;
+      addPost(x, z, 0.17, { walk: false });
       parts.push(part(post, rng() < 0.5 ? '#5d4d3c' : '#6b5a48', { x, y: (top + bottom) / 2, z, sy: top - bottom, rx: (rng() - 0.5) * 0.12, rz: (rng() - 0.5) * 0.12 }));
       parts.push(part(new THREE.CylinderGeometry(0.19, 0.2, 0.5, 7), '#cfc8b4', { x, y: bottom + 0.75, z }));
     }
@@ -250,6 +257,7 @@ export function createCrabFloats() {
     const h = baseHeight(x, z);
     if (h > -0.5 || h < -2.3) continue;
     spots.push({ x, z, c: rng() < 0.5 ? '#ff8a3d' : '#f2d23a', p: rng() * 6 });
+    addPost(x, z, 0.18, { walk: false });
   }
   const geo = merge([
     part(new THREE.SphereGeometry(0.17, 10, 8), '#ffffff', { y: 0.06, sy: 0.75 }),
@@ -268,6 +276,44 @@ export function createCrabFloats() {
         e.set(Math.sin(t * 1.5 + s.p) * 0.15, 0, Math.cos(t * 1.2 + s.p) * 0.15);
         q.setFromEuler(e);
         p.set(s.x, waveHeight(s.x, s.z, t), s.z);
+        m.compose(p, q, sc);
+        mesh.setMatrixAt(i, m);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
+// Boundary buoys: white cans with an orange band, strung across the bay at
+// x = ±edge wherever the water is deep enough to float one.
+export function createBoundaryBuoys(edge) {
+  const spots = [];
+  for (const x of [-edge, edge]) {
+    for (let z = -40; z < 340; z += 11) {
+      if (baseHeight(x, z) < -0.45) {
+        spots.push({ x, z, p: (z * 0.37) % 6.28 });
+        addPost(x, z, 0.32, { walk: false });
+      }
+    }
+  }
+  const geo = merge([
+    part(new THREE.CylinderGeometry(0.28, 0.32, 0.5, 10), '#f4f1e8', { y: 0.15 }),
+    part(new THREE.CylinderGeometry(0.29, 0.29, 0.16, 10), '#ff7a2f', { y: 0.32 }),
+    part(new THREE.ConeGeometry(0.29, 0.28, 10), '#f4f1e8', { y: 0.54 }),
+    part(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 5), '#5d5d5d', { y: 0.9 }),
+    part(new THREE.SphereGeometry(0.07, 8, 6), '#ff7a2f', { y: 1.16 }),
+  ]);
+  const mesh = new THREE.InstancedMesh(geo, toon(0xffffff, { vertexColors: true }), spots.length);
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
+  return {
+    mesh,
+    update(t) {
+      spots.forEach((s, i) => {
+        e.set(Math.sin(t * 1.1 + s.p) * 0.12, 0, Math.cos(t * 0.9 + s.p) * 0.12);
+        q.setFromEuler(e);
+        p.set(s.x, waveHeight(s.x, s.z, t) - 0.08, s.z);
         m.compose(p, q, sc);
         mesh.setMatrixAt(i, m);
       });

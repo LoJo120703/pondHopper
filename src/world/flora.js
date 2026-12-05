@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { part, merge, paintGradientY, lumpify } from '../util/geo.js';
 import { toon, addWind } from './materials.js';
 import { waveHeight } from './water.js';
+import { addPost } from './colliders.js';
 
 // Shared low-poly plant and rock builders. Areas decide *where* things go and
 // hand spot lists to these, which bake them into instanced meshes.
@@ -144,6 +145,7 @@ export function forest(rng, spots, flora = DEFAULT_FLORA, pineShare = 0.4) {
     list.forEach((s, i) => {
       const sc = (s.scale ?? 1) * (0.85 + rng() * 0.7);
       mesh.setMatrixAt(i, compose(s.x, s.y, s.z, rng() * Math.PI * 2, sc, sc * (0.9 + rng() * 0.25)));
+      addPost(s.x, s.z, 0.3 * sc, { boat: false }); // trunk
     });
     mesh.castShadow = true;
     mesh.receiveShadow = true;

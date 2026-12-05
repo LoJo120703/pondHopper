@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { walkOverlap } from './world/colliders.js';
+import { BODY_R } from './actors/player.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -48,7 +50,7 @@ const GradeShader = {
 
 const AUTOSTART_KEY = 'pondfishing.autostart';
 
-// nearest point on the dock deck to (x, z), for stepping off the boat
+// nearest point on the dock deck to (x, z), for the "step off" prompt (cheap, every frame)
 function nearestDeckPoint(x, z) {
   let best = null, bd = Infinity;
   for (const r of AREA.deckRects) {
@@ -61,6 +63,26 @@ function nearestDeckPoint(x, z) {
     }
   }
   return { point: best, dist: bd };
+}
+
+// Where to land when stepping off: the nearest spot on a deck you can actually
+// stand on, clear of pumps, coolers, posts and rails (searched once, on the hop).
+function clearDeckPoint(x, z) {
+  const fallback = nearestDeckPoint(x, z).point;
+  let best = null, bd = Infinity;
+  for (const r of AREA.deckRects) {
+    const x0 = Math.max(r.minX, x - 4), x1 = Math.min(r.maxX, x + 4);
+    const z0 = Math.max(r.minZ, z - 4), z1 = Math.min(r.maxZ, z + 4);
+    for (let px = x0; px <= x1 + 1e-6; px += 0.15) {
+      for (let pz = z0; pz <= z1 + 1e-6; pz += 0.15) {
+        const d = Math.hypot(px - x, pz - z);
+        if (d >= bd || !AREA.walkable(px, pz) || walkOverlap(px, pz, BODY_R) > 0) continue;
+        bd = d;
+        best = new THREE.Vector3(px, r.y, pz);
+      }
+    }
+  }
+  return best || fallback;
 }
 
 class Game {
@@ -442,7 +464,7 @@ class Game {
   onBoarded() {
     this.cam.mode = 'boat';
     this.ui.setHint(this.boatHint());
-    if (this.boat.canPole && AREA.tideFlowAt) {
+    if (this.boat.canPole && AREA.flats) {
       if (!this.boat.poling) this.audio.engineStart();
       this.ui.toast(`W throttle · A/D steer · ${this.boat.engineHP} HP · R to pole silently`, 'info', 3200);
     } else if (this.boat.kind === 'motor') {
@@ -454,7 +476,7 @@ class Game {
   boatHint() {
     const boat = this.boat;
     if (boat.poling) return 'pole';
-    if (boat.canPole && AREA.tideFlowAt) return 'skiff';
+    if (boat.canPole && AREA.flats) return 'skiff';
     return boat.kind === 'motor' ? (AREA.currentAt ? 'river' : 'motor') : 'boat';
   }
 
@@ -498,7 +520,7 @@ class Game {
         setTimeout(() => this.ui.toast('Motor upriver against the current and wade the gravel bars (F) for trout.', 'info', 5000), 4200);
       } else if (AREA.id === 'coast') {
         setTimeout(() => this.ui.toast("Welcome to the Saltmarsh Coast! Dot's Fish Camp sells salt gear and the Flats Skiff.", 'info', 4800), 1200);
-        setTimeout(() => this.ui.toast('Watch the tide gauge: high water floods the grass, low water drains the creeks.', 'info', 5000), 4600);
+        setTimeout(() => this.ui.toast('Pole the skinny water along the grass for tailing reds. Creek mouths hold everything.', 'info', 5000), 4600);
         setTimeout(() => this.ui.toast('See a tail or a wake? Cast a few metres AHEAD of the fish, not on it.', 'info', 5000), 8200);
       }
       this.save.write();
@@ -560,7 +582,7 @@ class Game {
             boat.throttle = 0;
             boat.setAnchor(false);
             boat.setPoling(false);
-            player.leaveBoat(near.point);
+            player.leaveBoat(clearDeckPoint(boat.pos.x, boat.pos.z));
           };
         } else if (wade) {
           prompt = `Wade in: ${wade.spot.name}`;
@@ -578,7 +600,7 @@ class Game {
       }
     }
     // flats skiff: climb up on the platform and pole, or sit back down at the motor
-    if (player.mode === 'boat' && boat.canPole && AREA.tideFlowAt && input.hit('KeyR') && fishing.state === 'idle') {
+    if (player.mode === 'boat' && boat.canPole && AREA.flats && input.hit('KeyR') && fishing.state === 'idle') {
       boat.setPoling(!boat.poling);
       boat.speed *= 0.4;
       this.audio.ui('tap');

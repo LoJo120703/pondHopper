@@ -3,7 +3,11 @@ import { toon, sharedUniforms } from '../world/materials.js';
 import { waveHeight } from '../world/water.js';
 import { AREA } from '../world/area.js';
 import { part, merge } from '../util/geo.js';
-import { damp, clamp } from '../util/noise.js';
+import { damp, clamp, smoothstep } from '../util/noise.js';
+import { outsideBounds, clampToBounds } from '../world/bounds.js';
+import { boatPosts } from '../world/colliders.js';
+
+const _rim = new THREE.Vector3();
 
 // ---------------------------------------------------------------------------
 // Hull shapes. A hull is swept along its length (t: 0 = stern, 1 = bow) from a
@@ -91,6 +95,8 @@ const BASS = {
 // Technical poling skiff: long, low and flat, with a shallow V that floats in
 // ankle-deep water. draft = how shallow it can run before touching bottom.
 const SKIFF_PROFILE = [[-1, 0], [-0.98, 0.35], [-0.9, 0.7], [-0.5, 0.9], [0, 1], [0.5, 0.9], [0.9, 0.7], [0.98, 0.35], [1, 0]];
+// where the console wheel sits (above the deck) and how far back the driver stands from it
+const SKIFF_WHEEL = { y: 0.86, reach: 0.3 };
 const SKIFF = {
   L: 5.5, W: 1.9, D: 0.4,
   draft: 0.2,
@@ -534,6 +540,29 @@ function buildSkiff(group) {
   motor.position.set(0, S.rimY(0) + 0.08, -S.L / 2 - 0.08);
   group.add(motor);
 
+  // steering wheel on the back of the console; the driver stands behind it
+  const wheel = new THREE.Group();
+  wheel.position.set(0, deckY + SKIFF_WHEEL.y, cz - 0.3);
+  wheel.rotation.x = 0.45;
+  const wheelMat = toon('#1d1d22');
+  wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.018, 6, 18), wheelMat));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 8), toon('#c9cdd0'));
+  hub.rotation.x = Math.PI / 2;
+  wheel.add(hub);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.14, 0.012), wheelMat);
+    spoke.position.set(Math.sin(a) * 0.07, Math.cos(a) * 0.07, 0);
+    spoke.rotation.z = -a;
+    wheel.add(spoke);
+  }
+  // column from the console face up to the wheel hub
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.16, 6), toon('#2b2f35'));
+  column.rotation.x = Math.PI / 2 + 0.45;
+  column.position.set(0, deckY + SKIFF_WHEEL.y - 0.03, cz - 0.24);
+  group.add(column);
+  group.add(wheel);
+
   // the push pole, held while poling
   const pole = new THREE.Group();
   const poleMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 5.2, 6), toon('#e8c43a'));
@@ -553,7 +582,10 @@ function buildSkiff(group) {
     cowlMat,
     pole,
     platformY: platY,
-    seatLocal: new THREE.Vector3(0, deckY + 0.17, cz + 0.62),
+    wheel,
+    // driving stands at the console (origin at the feet), not on the cooler seat
+    seatLocal: new THREE.Vector3(0, deckY + 0.02, cz - 0.3 - SKIFF_WHEEL.reach),
+    standDrive: true,
     // the character's origin is at its feet when standing
     standLocal: new THREE.Vector3(0, platY + 0.03, pz + 0.15),
     sternLocal: -S.L / 2 - 0.4,
@@ -628,6 +660,17 @@ export class Boat {
     this.spec = this.parts.spec;
     this.oars = this.parts.oars || [];
     this.seatLocal = this.parts.seatLocal;
+    // rim sample points (for the freeboard guard) and the waterline footprint
+    // the water shader cuts out
+    {
+      const S = this.spec;
+      this.rimPoints = [];
+      for (const t of [0.02, 0.2, 0.5, 0.8, 0.97]) {
+        for (const sx of [-1, 1]) this.rimPoints.push(new THREE.Vector3(sx * S.halfWidth(t) * 0.97, S.rimY(t), -S.L / 2 + t * S.L));
+      }
+      this.hullWidths = Array.from({ length: 9 }, (_, i) => Math.max(0, S.halfWidth(Math.min(0.99, Math.max(0.01, i / 8))) - 0.06));
+      this.rimGuard = 0;
+    }
     this.standLocal = this.parts.standLocal || null;
     if (!this.standLocal) this.poling = false;
     if (this.engineColor) this.setEngineColor(this.engineColor);
@@ -667,6 +710,7 @@ export class Boat {
   setOwned(v) {
     this.owned = v;
     this.group.visible = v;
+    if (!v) this.game.world?.water.setHull?.(null);
   }
 
   seatWorld(out) {
@@ -712,6 +756,25 @@ export class Boat {
         ez += (this.pos.z - p.z) * hit;
       }
     }
+    // posts, pilings and buoys: compare each one with the hull's outline
+    const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+    const L2 = this.spec.L / 2;
+    for (const p of boatPosts()) {
+      const dx = p.x - this.pos.x, dz = p.z - this.pos.z;
+      if (Math.abs(dx) > L2 + 1 || Math.abs(dz) > L2 + 1) continue;
+      const along = dx * fx + dz * fz;
+      if (Math.abs(along) > L2 + p.r) continue;
+      const side = Math.abs(dx * fz - dz * fx);
+      const t = Math.min(1, Math.max(0, along / this.spec.L + 0.5));
+      let o = this.spec.halfWidth(t) + p.r - side;
+      if (Math.abs(along) > L2) o = Math.min(o, L2 + p.r - Math.abs(along));
+      if (o <= 0) continue;
+      const hit = o * 8 // stiff: posts barely give;
+      pen += hit;
+      const d = Math.hypot(dx, dz) || 1;
+      ex -= (dx / d) * hit;
+      ez -= (dz / d) * hit;
+    }
     const l = Math.hypot(ex, ez);
     this.escape.set(l > 1e-4 ? ex / l : 0, 0, l > 1e-4 ? ez / l : 0);
     return pen;
@@ -732,20 +795,27 @@ export class Boat {
       const c = AREA.currentAt(this.pos.x, this.pos.z);
       this.drift.x = damp(this.drift.x, c.x, 1.5, dt);
       this.drift.z = damp(this.drift.z, c.z, 1.5, dt);
-    } else if (AREA.tideFlowAt && drive && this.speedAbs < 2) {
-      // the tide nudges a drifting or poling boat along the creeks
-      const c = AREA.tideFlowAt(this.pos.x, this.pos.z);
-      this.drift.x = damp(this.drift.x, c.x, 0.8, dt);
-      this.drift.z = damp(this.drift.z, c.z, 0.8, dt);
     } else {
       this.drift.x = damp(this.drift.x, 0, 3, dt);
       this.drift.z = damp(this.drift.z, 0, 3, dt);
     }
+    // past the edge of the map a current pushes you back in, harder the further you go
+    const out = AREA.bounds && drive ? outsideBounds(AREA.bounds, this.pos.x, this.pos.z) : null;
+    if (out && out.s > 0) {
+      const push = (this.topSpeed + 1) * 1.6 * smoothstep(0, AREA.bounds.soft ?? 20, out.s);
+      this.drift.x = damp(this.drift.x, out.nx * push, 4, dt);
+      this.drift.z = damp(this.drift.z, out.nz * push, 4, dt);
+      if (out.s > 3 && !this.boundsWarned) {
+        this.boundsWarned = true;
+        this.game.ui?.toast(AREA.bounds.warning ?? "It's too rough out here. Turn back!", 'warn', 3600);
+      }
+    } else if (out && this.boundsWarned) this.boundsWarned = false;
     if (this.anchored) {
       this.speed *= Math.exp(-3 * dt);
       this.angVel *= Math.exp(-3 * dt);
     }
     this.moveWithCollisions(dt, !!drive);
+    if (AREA.bounds) clampToBounds(AREA.bounds, this.pos);
     this.speedAbs = Math.abs(this.speed);
 
     // bob on the swell; motor boats lift their bow when planing
@@ -753,13 +823,32 @@ export class Boat {
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     const hb = waveHeight(this.pos.x + fx, this.pos.z + fz, t);
     const hs = waveHeight(this.pos.x - fz * 0.6, this.pos.z + fx * 0.6, t);
-    const lift = this.kind === 'motor' ? Math.min(0.1, this.speedAbs * 0.012) * Math.sign(this.speed) : this.speed * 0.015;
+    const L = this.spec.L;
+    // planing: the bow comes up (less on long hulls), pivoting near the stern
+    const lift = this.kind === 'motor' ? Math.min(0.36 / L, this.speedAbs * 0.012) * Math.sign(this.speed) : this.speed * 0.015;
     const chop = this.kind === 'motor' ? Math.sin(t * 9) * 0.006 * Math.min(1, this.speedAbs / 5) : 0;
     this.pitch = damp(this.pitch, (h - hb) * 0.9 - lift + chop, 4, dt);
-    this.roll = damp(this.roll, (hs - h) * 1.2 + this.angVel * (this.kind === 'motor' ? -0.05 : 0.06) + Math.sin(t * 1.1) * 0.012, 4, dt);
-    this.pos.y = h + 0.18 + Math.sin(t * 1.4) * 0.012 + (this.kind === 'motor' ? Math.min(0.06, this.speedAbs * 0.006) : 0);
+    // motor boats bank into a turn, harder the faster they're going; a rowboat
+    // just rocks a little
+    const bank = this.kind === 'motor'
+      ? clamp(-this.angVel * Math.min(1.5, this.speedAbs / 6) * 0.19, -0.21, 0.21)
+      : this.angVel * 0.06;
+    this.roll = damp(this.roll, (hs - h) * 1.2 + bank + Math.sin(t * 1.1) * 0.012, 3, dt);
+    const plane = this.kind === 'motor' ? Math.min(0.06, this.speedAbs * 0.006) + Math.max(0, -this.pitch) * L * 0.38 : 0;
+    this.pos.y = h + 0.18 + Math.sin(t * 1.4) * 0.012 + plane;
     this.group.position.copy(this.pos);
     this.group.rotation.set(this.pitch, this.heading, this.roll, 'YXZ');
+    // never let the rim dip under the swell (water would pour over the top)
+    this.group.updateMatrix();
+    let deficit = 0;
+    for (const p of this.rimPoints) {
+      _rim.copy(p).applyMatrix4(this.group.matrix);
+      deficit = Math.max(deficit, waveHeight(_rim.x, _rim.z, t) + 0.07 - _rim.y);
+    }
+    this.rimGuard = deficit > this.rimGuard ? deficit : damp(this.rimGuard, deficit, 3, dt);
+    this.pos.y += this.rimGuard;
+    this.group.position.y = this.pos.y;
+    this.game.world?.water.setHull?.({ x: this.pos.x, z: this.pos.z, heading: this.heading, L: L - 0.12, widths: this.hullWidths });
 
     if (this.kind === 'motor') this.animateMotor(dt, t);
     else this.animateOars();
@@ -854,10 +943,10 @@ export class Boat {
     const moved = Math.hypot(this.pos.x - oldX, this.pos.z - oldZ);
     const stuck = hit && moved < 0.3 * dt + 0.002 && Math.abs(this.heading - oldH) < 0.2 * dt;
     this.stuckT = stuck ? this.stuckT + dt : Math.max(0, this.stuckT - dt);
-    // rivers pin you against rocks, and a falling tide can leave you high and dry:
+    // rivers pin you against rocks, and the flats can leave you high and dry:
     // both get rescued. Elsewhere you can just back off.
     if (aboard && AREA.currentAt && this.stuckT > 0.6) this.startRecovery();
-    else if (aboard && AREA.tideFlowAt && this.stuckT > 1.6) this.startRecovery('Aground! Pushing off toward deeper water...');
+    else if (aboard && AREA.flats && this.stuckT > 1.6) this.startRecovery('Aground! Pushing off toward deeper water...');
   }
 
   // Find the nearest spot where the hull sits clear, pointing up or down river,

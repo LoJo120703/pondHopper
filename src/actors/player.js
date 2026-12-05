@@ -2,13 +2,22 @@ import * as THREE from 'three';
 import { createCharacter } from './character.js';
 import { createRod } from '../fishing/rod.js';
 import { AREA } from '../world/area.js';
+import { walkOverlap } from '../world/colliders.js';
 import { damp, dampAngle, clamp } from '../util/noise.js';
+
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 const WALK = 3.0;
 const RUN = 5.2;
+const SLIDE_ANGLES = [0, 0.35, 0.7, 1.05, 1.35];
+export const BODY_R = 0.28; // keeps railings and posts out of the character's body
+const SEAT_KNEE = 1.1; // seated in a boat, shins hang down from the seat
 
 export class Player {
   constructor(game) {
+    this.slideSign = 1;
+    this.edgePushT = 0;
+    this.edgeHintCool = 0;
     this.game = game;
     this.char = createCharacter();
     this.root = this.char.root;
@@ -24,6 +33,11 @@ export class Player {
     this.heading = AREA.spawn.heading;
     this.aimHeading = null;
     this.speed = 0;
+    this.moveAng = this.heading;
+    this.turnVel = 0;
+    this.accelLean = 0;
+    this.bank = 0;
+    this.rodBob = 0;
     this.walkPhase = 0;
     this.lastStep = 0;
     this.mode = 'foot';
@@ -61,6 +75,7 @@ export class Player {
 
   update(dt, t, input, camYaw, canMove) {
     const p = this.char.pose;
+    this.onWheel = false; // set again each frame while driving at a console
     if (this.mode === 'transition') {
       const tr = this.transition;
       tr.t += dt;
@@ -86,8 +101,84 @@ export class Player {
     this.updateFishingPose(dt, t, p);
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.heading;
+    // bank into turns on foot (settles upright in the boat)
+    if (this.mode !== 'foot') this.bank = damp(this.bank, 0, 8, dt);
+    this.root.rotation.z = this.bank;
     this.rod.root.visible = !this.showing;
-    this.char.apply(dt, 14);
+    this.char.apply(dt, this.mode === 'foot' ? 11 : 14);
+  }
+
+  // Move along moveDir. At an edge, slide along it (trying directions turned
+  // further and further from the one pressed, slower the more it bends), and
+  // near the edge of the walkable zone wade to a stop as if through brush.
+  walkStep(dt) {
+    // stuck inside something (a prop you landed in, say): hop out to the nearest open spot
+    if (!AREA.walkable(this.pos.x, this.pos.z) && this.unstick()) return;
+    const dx = this.moveDir.x, dz = this.moveDir.z;
+    const px = this.pos.x, pz = this.pos.z;
+    let step = this.speed * dt;
+    // soft edge: slow down over the last metre before the zone ends
+    const edge = AREA.pastWalkEdge;
+    let edgeAhead = false;
+    if (edge) {
+      for (const look of [0.35, 0.7, 1.05]) {
+        if (edge(px + dx * look, pz + dz * look)) {
+          step *= 0.3 + 0.7 * (look - 0.35) / 0.7;
+          edgeAhead = look <= 0.7;
+          break;
+        }
+      }
+    }
+    let moved = false, bend = 0;
+    // never move deeper into a rail or post (but always allow backing out of one)
+    const overlap0 = walkOverlap(px, pz, BODY_R);
+    const clear = (x, z) => AREA.walkable(x, z) && walkOverlap(x, z, BODY_R) <= Math.max(0, overlap0 - 1e-4) + 1e-6;
+    for (const a of SLIDE_ANGLES) {
+      const ang = a * this.slideSign;
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const rx = dx * c + dz * s, rz = -dx * s + dz * c;
+      const k = step * Math.cos(ang);
+      for (const sign of a ? [1, -1] : [1]) {
+        const ex = sign === 1 ? rx : dx * c - dz * s, ez = sign === 1 ? rz : dx * s + dz * c;
+        const nx = px + ex * k, nz = pz + ez * k;
+        if (clear(nx, nz)) {
+          this.pos.x = nx;
+          this.pos.z = nz;
+          if (a && sign === -1) this.slideSign = -this.slideSign; // keep sliding the same way next frame
+          moved = true;
+          bend = a;
+          break;
+        }
+      }
+      if (moved) break;
+    }
+    // leaning into it (stuck, or turned hard aside), not just walking along it
+    const pushing = (edgeAhead || (edge && edge(px + dx * 0.5, pz + dz * 0.5))) && (!moved || bend >= 0.7);
+    // keep leaning on an invisible edge and the area says why you can't go on
+    this.edgePushT = pushing ? this.edgePushT + dt : Math.max(0, this.edgePushT - dt * 0.5);
+    this.edgeHintCool = Math.max(0, this.edgeHintCool - dt);
+    if (this.edgePushT > 0.6 && this.edgeHintCool <= 0 && AREA.walkEdgeLine) {
+      this.game.ui?.toast(AREA.walkEdgeLine, 'info', 3000);
+      this.edgeHintCool = 12;
+      this.edgePushT = 0;
+    }
+  }
+
+  // Move to the nearest spot you can stand on, searching outward in rings.
+  unstick() {
+    for (let r = 0.2; r <= 3; r += 0.2) {
+      const n = Math.max(8, Math.round(r * 16));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const x = this.pos.x + Math.sin(a) * r, z = this.pos.z + Math.cos(a) * r;
+        if (AREA.walkable(x, z) && walkOverlap(x, z, BODY_R) <= 0) {
+          this.pos.x = x;
+          this.pos.z = z;
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   updateOnFoot(dt, t, input, camYaw, canMove, p) {
@@ -105,52 +196,87 @@ export class Player {
         mz /= l;
       }
     }
+    const wants = !!(mx || mz);
     const run = input.down('ShiftLeft') || input.down('ShiftRight');
-    const target = mx || mz ? (run ? RUN : WALK) : 0;
-    this.speed = damp(this.speed, target, 10, dt);
-    if (this.speed > 0.05 && (mx || mz)) {
-      this.moveDir = { x: mx, z: mz };
-      this.heading = dampAngle(this.heading, Math.atan2(mx, mz), 12, dt);
+    let target = wants ? (run ? RUN : WALK) : 0;
+
+    // Steer the direction of travel round toward the input instead of snapping
+    // to it: quick from a standstill, wider arcs at a run. A hard about-face
+    // plants the feet and pivots.
+    let turnLeft = 0;
+    if (wants) {
+      const want = Math.atan2(mx, mz);
+      if (this.speed < 0.2) this.moveAng = dampAngle(this.moveAng, want, 12, dt);
+      turnLeft = wrapAngle(want - this.moveAng);
+      const rate = this.speed < 0.2 ? 10 : 7 - 3 * clamp((this.speed - WALK) / (RUN - WALK), 0, 1);
+      const step = clamp(turnLeft * (1 - Math.exp(-8 * dt)), -rate * dt, rate * dt);
+      this.moveAng += step;
+      turnLeft -= step;
+      // slow down through a turn, and nearly stop to turn right round
+      target *= Math.abs(turnLeft) > 2.1 ? 0.25 : 0.6 + 0.4 * Math.max(0, Math.cos(turnLeft));
+      // from a standstill, turn to face the way first, then step off
+      if (this.speed < 1) target *= clamp(Math.cos(turnLeft) * 1.4 - 0.2, 0.12, 1);
     }
-    if (this.speed > 0.05 && this.moveDir) {
-      const step = this.speed * dt;
-      const nx = this.pos.x + this.moveDir.x * step;
-      const nz = this.pos.z + this.moveDir.z * step;
-      // slide along walls by trying each axis on its own
-      if (AREA.walkable(nx, nz)) {
-        this.pos.x = nx;
-        this.pos.z = nz;
-      } else if (AREA.walkable(nx, this.pos.z)) this.pos.x = nx;
-      else if (AREA.walkable(this.pos.x, nz)) this.pos.z = nz;
-    } else if (!(mx || mz) && this.aimHeading !== null && this.fishingState !== 'show') {
-      this.heading = dampAngle(this.heading, this.aimHeading, 8, dt);
+    // ease up to speed, and a little quicker back down
+    const prevSpeed = this.speed;
+    this.speed = damp(this.speed, target, target > this.speed ? 3.2 : 5, dt);
+    if (this.speed < 0.02 && !wants) this.speed = 0;
+    this.moveDir = { x: Math.sin(this.moveAng), z: Math.cos(this.moveAng) };
+
+    if (this.speed > 0.02) {
+      const before = this.heading;
+      this.heading = dampAngle(this.heading, this.moveAng, 9, dt);
+      this.turnVel = damp(this.turnVel, wrapAngle(this.heading - before) / Math.max(dt, 1e-4), 8, dt);
+      this.walkStep(dt);
+    } else {
+      this.turnVel = damp(this.turnVel, 0, 8, dt);
+      if (this.aimHeading !== null && this.fishingState !== 'show') this.heading = dampAngle(this.heading, this.aimHeading, 6, dt);
+      this.moveAng = this.heading;
     }
     this.pos.y = damp(this.pos.y, AREA.groundY(this.pos.x, this.pos.z), 14, dt);
 
-    // walk cycle
-    const moving = this.speed > 0.3;
-    if (moving) {
-      this.walkPhase += dt * this.speed * 2.6;
-      const s = Math.sin(this.walkPhase);
-      p.lLegX = s * 0.6;
-      p.rLegX = -s * 0.6;
-      p.lShoulderX = -s * 0.45;
-      p.bodyY = Math.abs(Math.cos(this.walkPhase)) * 0.045;
-      p.spineX = 0.05 + (this.speed > 4 ? 0.08 : 0);
+    // walk cycle: stride, bounce and arm swing all grow with speed, so starting
+    // and stopping blend through small steps instead of popping
+    const walkK = clamp(this.speed / WALK, 0, 1);
+    const runK = clamp((this.speed - WALK) / (RUN - WALK), 0, 1);
+    if (this.speed > 0.02) this.walkPhase += dt * (1.6 + this.speed * 2.1);
+    const sw = Math.sin(this.walkPhase);
+    const cw = Math.cos(this.walkPhase);
+    const amp = 0.5 * walkK + 0.22 * runK;
+    p.lLegX = sw * amp;
+    p.rLegX = -sw * amp;
+    // a leg bends at the knee as it swings through (left swings while cos < 0),
+    // and stays a touch soft while it carries the weight
+    const kneeAmp = 0.75 * walkK + 0.65 * runK;
+    const soft = 0.06 + 0.1 * walkK + 0.12 * runK;
+    p.lKneeX = soft + kneeAmp * Math.max(0, -cw) ** 1.5;
+    p.rKneeX = soft + kneeAmp * Math.max(0, cw) ** 1.5;
+    // keep the boots roughly level, toes lifting a little on the swing
+    p.lAnkleX = -(p.lLegX + p.lKneeX) * 0.75 - 0.12 * walkK * Math.max(0, -cw);
+    p.rAnkleX = -(p.rLegX + p.rKneeX) * 0.75 - 0.12 * walkK * Math.max(0, cw);
+    const armSwing = -sw * (0.4 * walkK + 0.25 * runK);
+    p.lShoulderX = 0.05 * (1 - walkK) + armSwing;
+    // elbow bends more as the arm comes forward, and stays bent at a run
+    p.lElbowX = -0.18 - 0.2 * walkK - 0.75 * runK - 0.3 * walkK * Math.max(0, -armSwing);
+    this.rodBob = sw * (0.06 * walkK + 0.05 * runK);
+    // the hips dip as the knees bend; a little lower overall at a run
+    p.bodyY = Math.abs(cw) * (0.035 * walkK + 0.03 * runK) - 0.015 * walkK - 0.04 * runK + Math.sin(t * 1.8) * 0.006 * (1 - walkK);
+    // lean forward to get going and at a run, back a touch when pulling up
+    this.accelLean = damp(this.accelLean, clamp(((this.speed - prevSpeed) / Math.max(dt, 1e-4)) * 0.025, -0.1, 0.12), 6, dt);
+    p.spineX = 0.04 * walkK + 0.09 * runK + this.accelLean;
+    // look into the turn ahead of the body, and bank a little into it
+    p.headY = clamp(turnLeft * 0.35 + this.turnVel * 0.06, -0.45, 0.45);
+    this.bank = damp(this.bank, clamp(-this.turnVel * this.speed * 0.012, -0.12, 0.12), 6, dt);
+    if (this.speed > 0.6) {
       const stepIdx = Math.floor(this.walkPhase / Math.PI);
       if (stepIdx !== this.lastStep) {
         this.lastStep = stepIdx;
         this.game.audio.footstep(AREA.onDeck(this.pos.x, this.pos.z) ? 'wood' : AREA.wading?.(this.pos.x, this.pos.z) ? 'water' : 'grass');
       }
-    } else {
-      p.lLegX = p.rLegX = 0;
-      p.lShoulderX = 0.05;
-      p.bodyY = Math.sin(t * 1.8) * 0.006;
-      p.spineX = 0;
-    }
+    } else this.lastStep = Math.floor(this.walkPhase / Math.PI);
     p.lShoulderZ = 0.08;
-    p.lElbowX = -0.2;
   }
+
 
   updateInBoat(dt, t, p) {
     const boat = this.game.boat;
@@ -158,12 +284,16 @@ export class Player {
     // twist on the seat to face the cast direction while fishing
     let want = boat.heading;
     if (this.fishingState !== 'idle' && this.fishingState !== 'charging' && this.castHeading !== undefined) want = this.castHeading;
+    // at a console the driver faces the bow until they start a cast
+    else if (boat.parts.standDrive && this.fishingState === 'idle') want = boat.heading;
     else if (this.aimHeading !== null && boat.speedAbs < 0.6) want = this.aimHeading;
     this.heading = dampAngle(this.heading, want, 6, dt);
     if (boat.poling) {
       // standing up on the poling platform, both hands working the pole
       p.lLegX = p.rLegX = 0;
-      p.bodyY = 0;
+      p.lKneeX = p.rKneeX = 0.12;
+      p.lAnkleX = p.rAnkleX = -0.1;
+      p.bodyY = -0.02;
       if (this.fishingState === 'idle') {
         const ph = boat.poleT % 1;
         const push = Math.sin(ph * Math.PI * 2);
@@ -176,7 +306,29 @@ export class Player {
       }
       return;
     }
+    if (boat.parts.standDrive) {
+      // standing at a center console, hands on the wheel, knees soft for the chop
+      const sway = Math.sin(t * 2.1) * 0.03 * Math.min(1, boat.speedAbs / 4);
+      p.lLegX = p.rLegX = -0.05;
+      p.lKneeX = p.rKneeX = 0.16 + Math.min(0.12, boat.speedAbs * 0.01);
+      p.lAnkleX = p.rAnkleX = -0.08;
+      p.bodyY = -0.02 - Math.min(0.03, boat.speedAbs * 0.003);
+      p.spineX = 0.15 + sway;
+      if (this.fishingState === 'idle' && !this.showing) {
+        const st = boat.steer || 0;
+        // measured on the rig: puts the hands on the rim at 9 and 3 o'clock
+        p.lShoulderX = -0.35 + st * 0.1;
+        p.rShoulderX = -0.35 - st * 0.1;
+        p.lShoulderZ = 0.3;
+        p.rShoulderZ = -0.3;
+        p.lElbowX = p.rElbowX = -0.35;
+        this.onWheel = true;
+      }
+      return;
+    }
     p.lLegX = p.rLegX = -1.45;
+    p.lKneeX = p.rKneeX = SEAT_KNEE;
+    p.lAnkleX = p.rAnkleX = 1.45 - SEAT_KNEE; // boots flat on the floor
     p.bodyY = -0.38;
     if (boat.rowing > 0.05) {
       // both hands on the oars, pulling in a loop
@@ -196,8 +348,12 @@ export class Player {
   }
 
   poseJump(p, k) {
-    p.lLegX = -0.6 * Math.sin(k * Math.PI);
-    p.rLegX = 0.3 * Math.sin(k * Math.PI);
+    const j = Math.sin(k * Math.PI);
+    p.lLegX = -0.7 * j;
+    p.rLegX = 0.2 * j;
+    p.lKneeX = 0.9 * j;
+    p.rKneeX = 0.6 * j;
+    p.lAnkleX = p.rAnkleX = -0.2 * j;
     p.lShoulderX = -1.2 * Math.sin(k * Math.PI);
     p.bodyY = 0;
   }
@@ -245,10 +401,13 @@ export class Player {
       p.lElbowX = -1.25 + Math.sin(this.rod.crank.rotation.x) * 0.15;
       if (this.mode !== 'boat') p.spineX = -0.12 * this.tension;
       p.spineY = 0;
+    } else if (this.onWheel) {
+      // both hands are on the console wheel (set in updateInBoat)
     } else {
-      p.rShoulderX = -0.75;
+      const bob = this.mode === 'foot' ? this.rodBob : 0;
+      p.rShoulderX = -0.75 + bob;
       p.rShoulderZ = -0.12;
-      p.rElbowX = -0.9;
+      p.rElbowX = -0.9 - bob * 0.8;
       p.spineY = 0;
     }
   }

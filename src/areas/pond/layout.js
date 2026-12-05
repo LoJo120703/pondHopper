@@ -42,6 +42,13 @@ export function blocked(x, z, radius = 0.3) {
   return false;
 }
 
+// Outside the walkable zone (dry land you just aren't allowed onto, as
+// opposed to water or a prop). The player slows near it and gets a hint.
+export function pastWalkEdge(x, z) {
+  return !onDeck(x, z) && !inRect(landRect, x, z) && heightAt(x, z) >= 0.22;
+}
+export const WALK_EDGE_LINE = 'The brush is too thick to push through that way.';
+
 export function walkable(x, z) {
   if (onDeck(x, z)) return true;
   if (!inRect(landRect, x, z)) return false;

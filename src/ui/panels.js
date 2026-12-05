@@ -422,14 +422,14 @@ const FISH_BY_AREA_ICON = { pond: POND_FISH[0], lake: LAKE_FISH[3], river: RIVER
 const COAST_HINTS = {
   speckledtrout: 'Grass flats and creek mouths. A popping cork is magic.',
   ladyfish: 'Blitzing in the channel and out on the bay.',
-  redfish: 'Tails in the flooded grass at high tide. Cast ahead of the tail.',
+  redfish: 'Tails in the skinny water along the grass. Cast ahead of the tail.',
   flounder: 'Lies in the sand at the creek mouths. Bounce a jig past it.',
   sheepshead: "Oyster bars and the pilings under Dot's deck. Bring fiddler crabs.",
   blackdrum: 'Roots around the oyster bars and the deep creek bends.',
   spanishmack: 'Out in the channel and the open bay. Fast and toothy.',
   jack: 'Roaming packs on the flats and in the bay.',
   bonnethead: 'Cruises the flats with its fin out. Sight-cast a crab fly.',
-  copperback: 'Tails on the flats at dawn on a high tide. Gold spoon or crab fly, cast ahead of him.',
+  copperback: 'Tails on the flats at dawn. Gold spoon or crab fly, cast ahead of him.',
 };
 
 const RIVER_HINTS = {
@@ -551,7 +551,7 @@ const SHOPKEEPERS = {
     face: dotFace,
     lines: [
       "Hey, sugar! Welcome to Dot's. Live shrimp's in the well.",
-      'Everything out here runs on the tide. Learn it, love it.',
+      'Reds push up into the skinny water to tail. Look for the copper.',
       "Lead a tailing red by a few feet. Hit him on the head and he's gone.",
       "Run that motor over the flats and you'll scare every fish to Apalach.",
       'Them oysters will eat a hull for breakfast. And your line for lunch.',

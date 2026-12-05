@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addPost as addCollider } from '../../world/colliders.js';
 import { mulberry32 } from '../../util/noise.js';
 import { part, merge, textTexture } from '../../util/geo.js';
 import { toon } from '../../world/materials.js';
@@ -39,7 +40,10 @@ export function createRiverDock() {
     addPost(x, DOCK.minZ - 0.04, DECK_Y - 0.06);
     addPost(x, DOCK.maxZ + 0.04, DECK_Y - 0.06);
   }
-  for (const [x, z] of [[PLATFORM.minX, PLATFORM.minZ], [PLATFORM.maxX, PLATFORM.minZ], [PLATFORM.minX, PLATFORM.maxZ], [PLATFORM.maxX, PLATFORM.maxZ]]) addPost(x, z, DECK_Y + 0.6);
+  for (const [x, z] of [[PLATFORM.minX, PLATFORM.minZ], [PLATFORM.maxX, PLATFORM.minZ], [PLATFORM.minX, PLATFORM.maxZ], [PLATFORM.maxX, PLATFORM.maxZ]]) {
+    addPost(x, z, DECK_Y + 0.6);
+    addCollider(x, z, 0.14);
+  }
   // cleats + bumpers on the mooring side
   for (const x of [-18, -15.6]) {
     parts.push(part(box, '#3a3d40', { x, y: DECK_Y + 0.05, z: PLATFORM.maxZ - 0.2, sx: 0.36, sy: 0.06, sz: 0.08 }));

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { heightAt, waterDepthAt, shoreDistance, currentAt, sampleWater, createTerrain, river, wadeSpotAt, WADE_SPOTS, RAPIDS, FALLS, MILL } from './terrain.js';
-import { walkable, groundY, onDeck, wading, wadeLanding, SPAWN, BOAT_MOOR, DOCK_SOLIDS, DECK_STEP_RECTS, SHOP_SPOT, SHACK, DOCK, PLATFORM, MAX_WADE } from './layout.js';
+import { walkable, pastWalkEdge, WALK_EDGE_LINE, groundY, onDeck, wading, wadeLanding, SPAWN, BOAT_MOOR, DOCK_SOLIDS, DECK_STEP_RECTS, SHOP_SPOT, SHACK, DOCK, PLATFORM, MAX_WADE } from './layout.js';
 import { createRiverProps } from './props.js';
 import { createRiverDock, createMill, createCoveredBridge, createFalls, createMillProps } from './structures.js';
 import { createStringLights } from '../lake/structures.js';
@@ -50,6 +50,8 @@ export const riverArea = {
   shoreDistance,
   currentAt,
   walkable,
+  pastWalkEdge,
+  walkEdgeLine: WALK_EDGE_LINE,
   groundY,
   onDeck,
   wading,
