@@ -6,7 +6,7 @@
 //   addRail(ax, az, bx, bz, r, { walk, boat }) a railing from a to b
 
 const CELL = 4; // metres; posts are bucketed so a query only looks nearby
-const MAX_R = 1.5; // biggest post radius a query has to allow for (big bushes)
+const MAX_R = 2; // biggest post radius a query has to allow for (big pines)
 const grid = new Map(); // walk posts by cell
 const boat = []; // posts a boat can hit
 const rails = [];

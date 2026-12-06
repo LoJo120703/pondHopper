@@ -145,7 +145,9 @@ export function forest(rng, spots, flora = DEFAULT_FLORA, pineShare = 0.4) {
     list.forEach((s, i) => {
       const sc = (s.scale ?? 1) * (0.85 + rng() * 0.7);
       mesh.setMatrixAt(i, compose(s.x, s.y, s.z, rng() * Math.PI * 2, sc, sc * (0.9 + rng() * 0.25)));
-      addPost(s.x, s.z, 0.3 * sc, { boat: false }); // trunk
+      // Walk radius follows the foliage at head height, not just the trunk, so
+      // the player can't stand inside a pine's low skirt or a broadleaf crown.
+      addPost(s.x, s.z, (vi < pines.length ? 1.15 : 0.7) * sc, { boat: false });
     });
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -275,6 +277,9 @@ export function rocks(rng, spots, tint = () => _c.setHSL(0.1 + rng() * 0.05, 0.0
     list.forEach((s, i) => {
       mesh.setMatrixAt(i, compose(s.x, s.y + s.s * 0.15, s.z, rng() * 6, s.s, s.s * (s.flat ?? 0.55 + rng() * 0.3), rng() * 0.3, rng() * 0.3));
       mesh.setColorAt(i, tint(s));
+      // solid underfoot: the player walks around a stone instead of through it
+      // (boats keep the terrain-shaped boulders they already bump off)
+      if (s.s >= 0.2) addPost(s.x, s.z, 0.8 * s.s, { boat: false });
     });
     mesh.castShadow = true;
     mesh.receiveShadow = true;
