@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../util/noise.js';
 import { part, merge, textTexture } from '../../util/geo.js';
+import { createSignboard } from '../../world/signboard.js';
 import { toon } from '../../world/materials.js';
 import { addPost, addRail } from '../../world/colliders.js';
 import { waveHeight } from '../../world/water.js';
@@ -92,30 +93,11 @@ export function createCampDeck() {
 
 // Hand-painted sign at the head of the boardwalk.
 export function createCampSign() {
-  const g = new THREE.Group();
-  // a plank board with a painted face on each side, so it reads right from both ways
-  const face = toon(0xffffff, {
-    map: textTexture(["DOT'S", 'FISH CAMP'], { width: 512, height: 192, bg: '#2f7a8a', fg: '#fff6e0', border: '#e8e2d0', font: '700 64px Fredoka, sans-serif', radius: 18 }),
+  return createSignboard({
+    text: ["DOT'S", 'FISH CAMP'],
+    tex: { width: 512, height: 192, bg: '#2f7a8a', fg: '#fff6e0', border: '#e8e2d0', font: '700 64px Fredoka, sans-serif', radius: 18 },
+    w: 2.4, h: 0.9, y: 2.1, x: CAMP_SIGN.x, z: CAMP_SIGN.z, ground: baseHeight, rotY: Math.PI / 2, post: '#6b5a48', postR: 0.07,
   });
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.96, 0.06), toon('#e8e2d0'));
-  slab.position.y = 2.1;
-  g.add(slab);
-  for (const side of [1, -1]) {
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.9), face);
-    f.position.set(0, 2.1, side * 0.032);
-    if (side < 0) f.rotation.y = Math.PI;
-    g.add(f);
-  }
-  for (const dx of [-1, 1]) {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 2.5, 6), toon('#6b5a48'));
-    p.position.set(dx * 1.31, 1.25, 0);
-    g.add(p);
-  }
-  g.position.set(CAMP_SIGN.x, baseHeight(CAMP_SIGN.x, CAMP_SIGN.z), CAMP_SIGN.z);
-  addPost(CAMP_SIGN.x, CAMP_SIGN.z - 1.31, 0.12, { boat: false });
-  addPost(CAMP_SIGN.x, CAMP_SIGN.z + 1.31, 0.12, { boat: false });
-  g.rotation.y = Math.PI / 2;
-  return g;
 }
 
 // The float dock and fuel pump: they ride on the water, so NOT in the land group.

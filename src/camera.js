@@ -22,6 +22,8 @@ export class CameraRig {
     this._ray = new THREE.Ray();
     this._hit = new THREE.Vector3();
     this.obstacles = []; // Box3s the camera won't pass through
+    this.ceilings = []; // {minX,maxX,minZ,maxZ,bottom}: overhead spans (a bridge) to duck under
+    this.duck = 0; // how far the camera is currently pulled down under a ceiling
     this.fov = camera.fov;
     this.fovTarget = camera.fov;
   }
@@ -116,6 +118,25 @@ export class CameraRig {
         py = ty + this._ray.direction.y * d;
         pz = tz + this._ray.direction.z * d;
       }
+    }
+
+    // ducking under a bridge: when the focus or the camera is beneath (or nearly
+    // beneath) an overhead span, keep the camera below its underside, eased in
+    // and out over a few metres so it glides down and back up
+    if (!this.intro && this.ceilings.length) {
+      let want = 0;
+      for (const c of this.ceilings) {
+        if (ty > c.bottom - 0.3) continue; // up on top of it, not under
+        const reach = (x, z) => {
+          const dx = Math.max(c.minX - x, 0, x - c.maxX), dz = Math.max(c.minZ - z, 0, z - c.maxZ);
+          return 1 - clamp(Math.hypot(dx, dz) / 4, 0, 1);
+        };
+        const k = Math.max(reach(px, pz), reach(tx, tz));
+        const cap = c.bottom - 0.5;
+        if (k > 0 && py > cap) want = Math.max(want, (py - cap) * k * k * (3 - 2 * k));
+      }
+      this.duck = damp(this.duck, want, 6, dt);
+      py -= this.duck;
     }
 
     const floor = Math.max(AREA.heightAt(px, pz), 0) + 0.45;

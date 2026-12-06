@@ -124,9 +124,10 @@ export class Panels {
     const motorBoat = GEAR.boat.filter((b) => b.kind === 'motor' && s.boats.includes(b.id)).sort((a, b) => b.maxHP - a.maxHP)[0];
     // this shop's stock, plus anything you own from elsewhere so you can swap gear here
     // (boats: whatever this shop sells plus the ones you own; rowboats never leave the pond)
+    const baitLeft = (item) => (item.consumable ? s.bait?.[item.id] || 0 : 0);
     const items = GEAR[slot].filter((item) => isBoat
       ? (stocked(item) || s.boats.includes(item.id)) && !(AREA.boatKind === 'motor' && item.kind === 'row')
-      : stocked(item) || s.owned.includes(item.id));
+      : stocked(item) || s.owned.includes(item.id) || baitLeft(item) > 0);
     const atDock = g.boatItem();
     items.forEach((item) => {
       const owned = isBoat ? s.boats.includes(item.id) : s.owned.includes(item.id) || (slot === 'engine' && item.stock && !!motorBoat);
@@ -135,7 +136,12 @@ export class Panels {
       const stat = gearStat(slot, item);
       const cur = equippedItem ? gearStat(slot, equippedItem) : null;
       let btn;
-      if (item.comingSoon) btn = '<button class="buy" disabled>Coming soon</button>';
+      // single-use bait: always buy another (buying ties it on)
+      if (item.consumable) {
+        if (!stocked(item)) btn = `<button class="buy" disabled>Only at ${SHOPKEEPERS[item.shop].short}</button>`;
+        else if (s.money >= item.price) btn = `<button class="buy" data-act="buy">Buy 1 <b>$${item.price.toLocaleString()}</b></button>`;
+        else btn = `<button class="buy" disabled>Need $${(item.price - s.money).toLocaleString()} more</button>`;
+      } else if (item.comingSoon) btn = '<button class="buy" disabled>Coming soon</button>';
       else if (slot === 'engine' && item.stock && !motorBoat) btn = '<button class="buy" disabled>Comes with a Jon Boat</button>';
       else if (equipped) btn = '<button class="buy equipped" disabled>Equipped ✓</button>';
       else if (owned && isBoat) btn = `<button class="buy equipped" disabled>${atDock?.id === item.id ? 'At the dock ✓' : 'Owned ✓'}</button>`;
@@ -148,7 +154,7 @@ export class Panels {
       const card = el(`<div class="item ${item.comingSoon ? 'soon' : ''} ${equipped ? 'is-eq' : ''}">
         <div class="item-icon" style="--c:${item.color}">${gearSVG(slot, item.color, 54)}</div>
         <div class="item-info">
-          <h3>${item.name} ${owned && !equipped && !isBoat ? '<span class="tag">owned</span>' : ''}${!stocked(item) ? `<span class="tag">from ${SHOPKEEPERS[item.shop].short}</span>` : ''}</h3>
+          <h3>${item.name} ${item.consumable ? `<span class="tag">single use · ${baitLeft(item)} in box${equipped ? ', tied on' : ''}</span>` : owned && !equipped && !isBoat ? '<span class="tag">owned</span>' : ''}${!stocked(item) ? `<span class="tag">from ${SHOPKEEPERS[item.shop].short}</span>` : ''}</h3>
           <p>${item.desc}</p>
           ${stat ? `<div class="stat"><small>${stat.label}</small><div class="statbar"><i style="width:${Math.min(100, stat.n * 100)}%"></i></div><b class="${better ? 'up' : ''}">${stat.value}${better ? ' ▲' : ''}</b></div>` : ''}
         </div>
@@ -192,7 +198,9 @@ export class Panels {
     const trays = ['lure', 'rod', 'reel', 'line'].concat(motorBoat ? ['engine'] : []);
     if (!trays.includes(this.tackleTab)) this.tackleTab = 'lure';
     const slot = this.tackleTab;
-    const owns = (item) => s.owned.includes(item.id) || (slot === 'engine' && item.stock && !!motorBoat);
+    const left = (item) => (item.consumable ? s.bait?.[item.id] || 0 : 0);
+    const owns = (item) => s.owned.includes(item.id) || left(item) > 0 || (slot === 'engine' && item.stock && !!motorBoat);
+    const elsewhere = (item) => item.area && item.area !== AREA.id; // a bait that only works at another water
     const eqId = (sl) => s.equipped[sl] || (sl === 'engine' && motorBoat ? GEAR.engine.find((e) => e.stock).id : null);
     const items = GEAR[slot].filter(owns);
     if (!items.some((i) => i.id === this.tackleSel)) this.tackleSel = eqId(slot) || items[0]?.id;
@@ -211,7 +219,7 @@ export class Panels {
         <div class="tbox-lid-label">Rigged up</div>
         <div class="tbox-rigs">${rigged}</div>
       </div>
-      <div class="tbox-trays">${trays.map((sl) => `<button class="tray-tab ${sl === slot ? 'on' : ''}" data-tray="${sl}">${gearSVG(sl, '#2f5e3a', 24)}<span>${label(sl)}</span><b>${GEAR[sl].filter((i) => s.owned.includes(i.id) || (sl === 'engine' && i.stock)).length}</b></button>`).join('')}</div>
+      <div class="tbox-trays">${trays.map((sl) => `<button class="tray-tab ${sl === slot ? 'on' : ''}" data-tray="${sl}">${gearSVG(sl, '#2f5e3a', 24)}<span>${label(sl)}</span><b>${GEAR[sl].filter((i) => s.owned.includes(i.id) || left(i) > 0 || (sl === 'engine' && i.stock)).length}</b></button>`).join('')}</div>
       <div class="tbox-tray scrollable" style="--cols:${cols}"></div>
       <div class="tbox-detail"></div>
     </div>`);
@@ -229,9 +237,9 @@ export class Panels {
         continue;
       }
       const eq = eqId(slot) === item.id;
-      const fits = slot !== 'engine' || item.hp <= motorBoat.maxHP;
+      const fits = (slot !== 'engine' || item.hp <= motorBoat.maxHP) && !elsewhere(item);
       const cell = el(`<button class="cell ${eq ? 'is-eq' : ''} ${item.id === this.tackleSel ? 'sel' : ''} ${fits ? '' : 'nofit'}" style="--c:${item.color}" title="${item.name}">
-        ${gearSVG(slot, item.color, 46)}<span>${item.name}</span>${eq ? '<i class="tied">✓</i>' : ''}
+        ${gearSVG(slot, item.color, 46)}<span>${item.name}${item.consumable ? ` ×${left(item)}` : ''}</span>${eq ? '<i class="tied">✓</i>' : ''}
       </button>`);
       cell.addEventListener('click', () => {
         this.tackleSel = item.id;
@@ -248,11 +256,13 @@ export class Panels {
       const stat = gearStat(slot, sel);
       const eq = eqId(slot) === sel.id;
       const fits = slot !== 'engine' || sel.hp <= motorBoat.maxHP;
-      const note = eq ? `<span class="tb-note ok">${slot === 'lure' ? 'Tied on' : slot === 'engine' ? 'Bolted on' : 'In use'} ✓</span>`
+      const note = elsewhere(sel) ? `<span class="tb-note">Only bites at ${AREA_BY_ID[sel.area]?.name || 'its home water'}</span>`
+        : sel.consumable && !eq ? `<span class="tb-note">${left(sel)} left · one per cast</span>`
+        : eq ? `<span class="tb-note ok">${slot === 'lure' ? 'Tied on' : slot === 'engine' ? 'Bolted on' : 'In use'} ✓</span>`
         : !fits ? `<span class="tb-note">Too big for the ${motorBoat.name}</span>`
         : lineOut ? '<span class="tb-note">Reel in first to swap tackle</span>' : '';
       detail.innerHTML = `<div class="item-icon" style="--c:${sel.color}">${gearSVG(slot, sel.color, 50)}</div>
-        <div class="item-info"><h3>${sel.name}</h3><p>${sel.desc}</p>
+        <div class="item-info"><h3>${sel.name}${sel.consumable ? ` <span class="tag">single use · ${left(sel)} left</span>` : ''}</h3><p>${sel.desc}</p>
         ${stat ? `<div class="stat"><small>${stat.label}</small><div class="statbar"><i style="width:${Math.min(100, stat.n * 100)}%"></i></div><b>${stat.value}</b></div>` : ''}</div>
         ${note}`;
     } else {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { addPost as addCollider } from '../../world/colliders.js';
 import { mulberry32 } from '../../util/noise.js';
 import { part, merge, textTexture } from '../../util/geo.js';
+import { createSignboard } from '../../world/signboard.js';
 import { toon } from '../../world/materials.js';
 import { sharedUniforms } from '../../world/materials.js';
 import { heightAt, FALLS, BRIDGE_Z, river } from './terrain.js';
@@ -177,7 +178,9 @@ export function createMill() {
     chimney: new THREE.Vector3(mx - w / 2 + 1.1, roofY + 3.2, mz - d / 2 + 1.3),
     wheelSplash: { x: WHEEL.x, z: WHEEL.z + R * 0.6 },
     update(dt, t) {
-      wheel.rotation.x += dt * 0.55;
+      // undershot: the paddles at the bottom move downstream (+z) with the current,
+      // and the side under the flume comes down with the falling water
+      wheel.rotation.x -= dt * 0.55;
       pour.scale.y = 1 + Math.sin(t * 9) * 0.04;
       pourMat.opacity = 0.45 + Math.sin(t * 13) * 0.08;
     },
@@ -244,13 +247,14 @@ export function createCoveredBridge() {
   for (const s of [-1, 1]) parts.push(part(box, '#5d6066', { x: cx, y: deckY + H + 0.75, z: z + s * (W / 4 + 0.15), sx: L + 0.8, sy: 0.14, sz: slope, rx: s * pitch }));
   const group = new THREE.Group();
   group.add(meshOf(parts));
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.6), toon(0xffffff, {
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.47), toon(0xffffff, {
     map: textTexture(['BRAMBLE BRIDGE · 1889'], { width: 640, height: 120, font: '700 54px Fredoka, sans-serif', bg: '#f1ece0', fg: '#7a2a1e', border: '#5b3b24', radius: 10 }),
   }));
-  sign.position.set(x0 - 0.12, deckY + H + 0.55, z);
+  // low in the gable so the whole plaque sits inside the roofline
+  sign.position.set(x0 - 0.12, deckY + H + 0.33, z);
   sign.rotation.y = -Math.PI / 2;
   group.add(sign);
-  return { group, rect: { minX: x0, maxX: x1, minZ: z - W / 2 - 0.3, maxZ: z + W / 2 + 0.3 } };
+  return { group, rect: { minX: x0, maxX: x1, minZ: z - W / 2 - 0.3, maxZ: z + W / 2 + 0.3 }, underside: deckY - 0.5 };
 }
 
 // Waterfall at the head of the canyon pool: a sheet of falling water plus mist.
@@ -330,14 +334,11 @@ export function createMillProps() {
   }
   parts.push(part(box, '#6b4529', { x: WOODPILE.x + 0.9, y: wy + 0.25, z: WOODPILE.z + 0.4, sx: 0.5, sy: 0.5, sz: 0.5 }));
   // welcome sign at the head of the dock
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.62), toon(0xffffff, {
-    map: textTexture(['BRAMBLE RIVER', "wren's mill"], { width: 420, height: 150, font: '700 48px Fredoka, sans-serif', bg: '#f3e2b8', fg: '#7a2a1e', border: '#4d3a2a', radius: 14 }),
-    side: THREE.DoubleSide,
-  }));
-  const sx = -27.5, sz = 1.6;
-  sign.position.set(sx, gy(sx, sz) + 1.45, sz);
-  sign.rotation.y = Math.PI / 2 - 0.3;
-  parts.push(part(new THREE.CylinderGeometry(0.05, 0.05, 1.4, 5), '#4d3a2a', { x: sx, y: gy(sx, sz) + 0.7, z: sz }));
+  const sign = createSignboard({
+    text: ['BRAMBLE RIVER', "wren's mill"],
+    tex: { width: 420, height: 150, font: '700 48px Fredoka, sans-serif', bg: '#f3e2b8', fg: '#7a2a1e', border: '#4d3a2a', radius: 14 },
+    w: 1.8, h: 0.62, y: 1.45, x: -27.5, z: 1.6, ground: gy, rotY: Math.PI / 2 - 0.3, board: '#4d3a2a',
+  });
   const group = new THREE.Group();
   group.add(meshOf(parts), glass, lamp, sign);
   return { group, lamp, lanternTop: new THREE.Vector3(LANTERN.x + 0.45, ly + 2.25, LANTERN.z) };

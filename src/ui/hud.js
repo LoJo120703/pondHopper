@@ -84,10 +84,11 @@ export class HUD {
     this.$('.money-val').textContent = '$' + Math.round(this.moneyShown).toLocaleString();
   }
 
-  setGear(gear) {
+  setGear(gear, bait = {}) {
     const strip = this.$('.gear-strip');
+    const count = (it) => (it.consumable ? ` ×${bait[it.id] || 0}` : '');
     strip.innerHTML = ['rod', 'reel', 'line', 'lure']
-      .map((slot) => `<div class="gear-chip" title="${gear[slot].name}">${gearSVG(slot, gear[slot].color, 30)}<span>${gear[slot].name}</span></div>`)
+      .map((slot) => `<div class="gear-chip" title="${gear[slot].name}">${gearSVG(slot, gear[slot].color, 30)}<span>${gear[slot].name}${count(gear[slot])}</span></div>`)
       .join('');
   }
 

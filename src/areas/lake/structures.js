@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { addPost as addCollider } from '../../world/colliders.js';
 import { mulberry32 } from '../../util/noise.js';
 import { part, merge, textTexture } from '../../util/geo.js';
+import { createSignboard } from '../../world/signboard.js';
 import { toon } from '../../world/materials.js';
 import { waveHeight } from '../../world/water.js';
 import { heightAt, POINT, CHANNEL } from './terrain.js';
@@ -180,15 +181,11 @@ export function createCampProps() {
   lamp.position.copy(glass.position);
 
   // welcome sign
-  const signPost = part(box, '#4d3a2a', { x: SIGN.x, y: heightAt(SIGN.x, SIGN.z) + 0.7, z: SIGN.z, sx: 0.1, sy: 1.4, sz: 0.1 });
-  parts.push(signPost);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.6), toon(0xffffff, {
-    map: textTexture(['LAKE MIRREN', 'camp island'], { width: 420, height: 150, font: '700 48px Fredoka, sans-serif', bg: '#f3e2b8', fg: '#2f4a7a', border: '#4d3a2a', radius: 14 }),
-    side: THREE.DoubleSide,
-  }));
-  sign.position.set(SIGN.x, heightAt(SIGN.x, SIGN.z) + 1.45, SIGN.z);
-  addCollider(SIGN.x, SIGN.z, 0.12); // the post
-  sign.rotation.y = 0.25;
+  const sign = createSignboard({
+    text: ['LAKE MIRREN', 'camp island'],
+    tex: { width: 420, height: 150, font: '700 48px Fredoka, sans-serif', bg: '#f3e2b8', fg: '#2f4a7a', border: '#4d3a2a', radius: 14 },
+    w: 1.7, h: 0.6, y: 1.45, x: SIGN.x, z: SIGN.z, ground: heightAt, rotY: 0.25, board: '#4d3a2a',
+  });
 
   const group = new THREE.Group();
   group.add(meshOf(parts), tent, table, pennant, glass, lamp, sign);

@@ -220,6 +220,7 @@ export const riverArea = {
         { light: shack.light, base: 1.5, scale: 1 },
       ],
       obstacles: [new THREE.Box3().setFromObject(shack.group).expandByScalar(0.2), new THREE.Box3().setFromObject(mill.group).expandByScalar(0.2)],
+      ceilings: [{ ...bridge.rect, minZ: bridge.rect.minZ - 0.4, maxZ: bridge.rect.maxZ + 0.4, bottom: bridge.underside }],
       shadowRects: [
         { minX: DOCK.minX, maxX: DOCK.maxX, minZ: DOCK.minZ, maxZ: DOCK.maxZ },
         { minX: PLATFORM.minX, maxX: PLATFORM.maxX, minZ: PLATFORM.minZ, maxZ: PLATFORM.maxZ },

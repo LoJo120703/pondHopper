@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { addPost as addCollider } from '../../world/colliders.js';
 import { mulberry32 } from '../../util/noise.js';
 import { part, merge, textTexture } from '../../util/geo.js';
+import { createSignboard } from '../../world/signboard.js';
 import { toon } from '../../world/materials.js';
 import { heightAt, SHORE_Z } from './terrain.js';
 import { DECK_Y, DOCK, PLATFORM, STAIRS } from './layout.js';
@@ -118,8 +119,6 @@ function createDockProps() {
   parts.push(part(box, '#5b3b24', { x: lpx + 0.25, y: ly + 2.35, z: lpz, sx: 0.55, sy: 0.07, sz: 0.07 }));
   parts.push(part(box, '#2f2a26', { x: lpx + 0.5, y: ly + 2.0, z: lpz, sx: 0.22, sy: 0.04, sz: 0.22 }));
   parts.push(part(new THREE.ConeGeometry(0.17, 0.14, 4), '#2f2a26', { x: lpx + 0.5, y: ly + 2.27, z: lpz, ry: Math.PI / 4 }));
-  // signpost pointing to the shop
-  parts.push(part(box, '#6b4529', { x: 2.2, y: heightAt(2.2, SHORE_Z + 4.2) + 0.6, z: SHORE_Z + 4.2, sx: 0.09, sy: 1.2, sz: 0.09 }));
 
   const mesh = new THREE.Mesh(merge(parts), toon(0xffffff, { vertexColors: true }));
   mesh.castShadow = true;
@@ -136,17 +135,10 @@ function createDockProps() {
   group.userData.glass = glass;
 
   // two-faced sign so the arrow reads correctly (and points the right way) from both sides
-  const arrow = new THREE.Group();
-  const signOpts = { width: 360, height: 100, font: '700 46px Fredoka, sans-serif', radius: 12 };
-  const front = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.36), toon(0xffffff, { map: textTexture('BAIT SHOP →', signOpts) }));
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.36), toon(0xffffff, { map: textTexture('← BAIT SHOP', signOpts) }));
-  back.rotation.y = Math.PI;
-  front.position.z = 0.01;
-  back.position.z = -0.01;
-  front.castShadow = true;
-  arrow.add(front, back);
-  arrow.position.set(2.2, heightAt(2.2, SHORE_Z + 4.2) + 1.05, SHORE_Z + 4.2);
-  arrow.rotation.y = -0.35;
-  group.add(arrow);
+  group.add(createSignboard({
+    text: 'BAIT SHOP →', back: '← BAIT SHOP',
+    tex: { width: 360, height: 100, font: '700 46px Fredoka, sans-serif', radius: 12 },
+    w: 1.3, h: 0.36, y: 1.05, x: 2.2, z: SHORE_Z + 4.2, ground: heightAt, rotY: -0.35, post: '#6b4529', board: '#6b4529',
+  }));
   return group;
 }

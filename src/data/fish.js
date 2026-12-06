@@ -246,6 +246,30 @@ export const FISH_BY_ID = Object.fromEntries([...POND_FISH, ...LAKE_FISH, ...RIV
 
 // out = metres from shore at the bobber. hotspot adds a rare-leaning boost.
 export function pickFish(out, lure, hotspot, night = false, rng = Math.random) {
+  // trophy bait: only the big ones bite, wherever it lands. Old Whiskers is
+  // likelier out in his deep water (and after dark), the koi everywhere else.
+  if (lure.onlyRarities) {
+    const ws = lure.onlyRarities.map((r) => {
+      if (!POND_FISH.some((f) => f.rarity === r)) return 0;
+      let w = RARITIES[r].weight;
+      if (r === 'legendary') w *= (out >= 40 ? 2.5 : 1) * (night ? 1.7 : 1);
+      return w;
+    });
+    let roll = rng() * ws.reduce((a, b) => a + b, 0);
+    let rarity = lure.onlyRarities[ws.findIndex((w) => w > 0)];
+    for (let i = 0; i < ws.length; i++) {
+      roll -= ws[i];
+      if (roll <= 0 && ws[i] > 0) {
+        rarity = lure.onlyRarities[i];
+        break;
+      }
+    }
+    const pool = POND_FISH.filter((f) => f.rarity === rarity);
+    const species = pool[Math.floor(rng() * pool.length)];
+    const t = Math.pow(rng(), 1.7);
+    const lbs = species.lbs[0] + (species.lbs[1] - species.lbs[0]) * t;
+    return { species, lbs: Math.round(lbs * 10) / 10, sizeT: t };
+  }
   const outFactor = {
     common: Math.max(0.35, 1.3 - out * 0.022),
     uncommon: 0.7 + Math.min(out, 30) * 0.02,

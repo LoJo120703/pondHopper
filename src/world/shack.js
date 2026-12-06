@@ -141,7 +141,8 @@ export function createShack(opts) {
     new THREE.BoxGeometry(3.4, 0.7, 0.08),
     [0, 0, 0, 0, 1, 0].map((i) => (i ? toon(0xffffff, { map: textTexture(o.sign, { width: 680, height: 140, font: '700 74px Fredoka, sans-serif', ...o.signColors }) }) : toon('#7a4a2a'))),
   );
-  sign.position.set(0, floorY + wallH + 0.35, d / 2 + 0.1);
+  // clear of the awning: its top edge reaches ~0.06 above the eave, so the board starts above that
+  sign.position.set(0, floorY + wallH + 0.55, d / 2 + 0.1);
   sign.castShadow = true;
   group.add(sign);
 

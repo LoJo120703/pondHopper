@@ -49,6 +49,8 @@ export const GEAR = {
     { id: 'lure_spinner', shop: 'gil', name: 'Spinner', price: 90, waitMult: 0.8, rarityMult: { common: 0.8, uncommon: 1.5, rare: 1.3, epic: 1.0, legendary: 1.0 }, color: '#c9d2dc', desc: 'Flashy blade. Bass and crappie go wild.' },
     { id: 'lure_crank', shop: 'gil', name: 'Crankbait', price: 220, waitMult: 0.8, rarityMult: { common: 0.6, uncommon: 1.1, rare: 1.8, epic: 1.5, legendary: 1.3 }, color: '#ff8a3d', desc: 'Dives deep, wiggles loud. Rare fish notice.' },
     { id: 'lure_golden', shop: 'gil', name: 'Golden Fly', price: 500, waitMult: 0.75, rarityMult: { common: 0.5, uncommon: 0.9, rare: 1.6, epic: 2.4, legendary: 3.0 }, color: '#ffd54a', desc: 'Legends say it glows at dusk. Big fish only.' },
+    // single use: buy one per cast. Only the pond's epic and legendary fish will take it.
+    { id: 'lure_shiner', shop: 'gil', name: 'Golden Shiner', price: 120, consumable: true, area: 'pond', onlyRarities: ['epic', 'legendary'], waitMult: 0.9, rarityMult: { epic: 1, legendary: 1 }, color: '#f5c542', desc: "A big, lively shiner on a circle hook. One cast and it's gone, but nothing small will touch it: only the pond's epic and legendary fish bite." },
     { id: 'lure_jerkbait', shop: 'bea', name: 'Jerkbait', price: 350, waitMult: 0.8, rarityMult: { common: 0.8, uncommon: 1.2, rare: 1.1, epic: 1.4, legendary: 1.3 }, speciesMult: { pickerel: 1.8, pike: 2.2, tigermuskie: 2.2, oldmirra: 1.6 }, color: '#7fd17a', desc: 'Twitchy minnow. Toothy weed-bed hunters can\'t resist.' },
     { id: 'lure_jig', shop: 'bea', name: 'Lead Jig', price: 300, waitMult: 0.8, rarityMult: { common: 0.9, uncommon: 1.2, rare: 1.3, epic: 1.0, legendary: 1.0 }, speciesMult: { walleye: 2.4, smallmouth: 2.0, rockbass: 1.3 }, color: '#e2574c', desc: 'Hops along the rocks. Walleye candy.' },
     { id: 'lure_spoon', shop: 'bea', name: 'Silver Spoon', price: 280, waitMult: 0.8, rarityMult: { common: 1.0, uncommon: 1.0, rare: 1.4, epic: 1.0, legendary: 1.0 }, speciesMult: { laketrout: 2.4, cisco: 1.8 }, color: '#dfe6ec', desc: 'Wobbles and flashes in open water. Trout chase it.' },
@@ -109,6 +111,7 @@ export function gearStat(slot, item) {
     case 'reel': return { label: item.salt ? 'Timing window · sealed' : 'Timing window', value: `${Math.round(item.window * 100)}%`, n: item.window / 2.1 };
     case 'line': return { label: item.abrasion ? 'Strength · oyster-proof' : 'Line strength', value: `${Math.round(item.strength * 100)}%`, n: item.strength / 2.45 };
     case 'lure': {
+      if (item.onlyRarities) return { label: 'Hooks', value: 'Epic & Legendary only', n: 1 };
       if (item.speciesMult) return { label: 'Targets', value: item.targets ? item.targets : item.name ==='Lead Jig' ? 'Walleye' : item.name === 'Silver Spoon' ? 'Trout' : item.name === 'Jerkbait' ? 'Pike' : 'Deep giants', n: 1 / item.waitMult - 0.4 };
       const best = Object.entries(item.rarityMult).sort((a, b) => b[1] - a[1])[0][0];
       return { label: 'Attracts', value: best[0].toUpperCase() + best.slice(1), n: 1 / item.waitMult - 0.4 };

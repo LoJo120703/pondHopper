@@ -7,6 +7,8 @@ const DEFAULTS = () => ({
   v: 1,
   money: 0,
   owned: ['rod_willow', 'reel_rusty', 'line_old', 'lure_bread'],
+  bait: {}, // single-use baits: id -> how many are left
+  lurePrev: null, // the lure to tie back on when the single-use bait runs out
   equipped: { rod: 'rod_willow', reel: 'reel_rusty', line: 'line_old', lure: 'lure_bread', engine: null },
   boats: [],
   unlockedAreas: ['pond'],
@@ -29,6 +31,7 @@ function fromStored(parsed) {
     ...base,
     ...parsed,
     equipped: { ...base.equipped, ...parsed.equipped },
+    bait: { ...base.bait, ...parsed.bait },
     stats: { ...base.stats, ...parsed.stats },
     settings: { ...base.settings, ...parsed.settings },
   };

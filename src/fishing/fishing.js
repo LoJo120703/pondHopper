@@ -543,6 +543,9 @@ export class Fishing {
     world.water.addRipple(p.x, p.z, 1);
     audio.plop(1);
     this.bobPos.set(p.x, waveHeight(p.x, p.z, t), p.z);
+    // the bait this cast fishes; a single-use bait is spent as it hits the water
+    this.castLure = this.game.gear().lure;
+    this.game.useBait(this.castLure);
     this.newFish();
     // sight fishing: a cast landed just ahead of a cruising fish gets eaten fast
     const sight = AREA.onCastLand?.(p, this.game.gear().lure);
@@ -619,12 +622,13 @@ export class Fishing {
 
   newFish(spooked = false) {
     const gear = this.game.gear();
+    const lure = this.castLure || gear.lure;
     const p = this.castTo;
-    this.hooked = AREA.pickFish({ x: p.x, z: p.z, lure: gear.lure, night: this.game.isNight(), dayT: this.game.dayT, wading: this.game.player.mode === 'foot' });
+    this.hooked = AREA.pickFish({ x: p.x, z: p.z, lure, night: this.game.isNight(), dayT: this.game.dayT, wading: this.game.player.mode === 'foot' });
     const rarityWait = { common: 0, uncommon: 0.8, rare: 1.6, epic: 2.4, legendary: 3.2 }[this.hooked.species.rarity];
     // salt areas slow down freshwater baits
-    const areaMult = AREA.lureWaitMult?.(gear.lure) ?? 1;
-    this.waitTimer = (2.6 + Math.random() * 4.5 + rarityWait) * gear.lure.waitMult * areaMult * (this.perfectCast ? 0.6 : 1) + (spooked ? 1.5 : 0);
+    const areaMult = AREA.lureWaitMult?.(lure) ?? 1;
+    this.waitTimer = (2.6 + Math.random() * 4.5 + rarityWait) * lure.waitMult * areaMult * (this.perfectCast ? 0.6 : 1) + (spooked ? 1.5 : 0);
     if (spooked) AREA.onRetrieve?.();
     this.perfectCast = false;
     // trout on a fly just rise and sip it, with barely a nibble first

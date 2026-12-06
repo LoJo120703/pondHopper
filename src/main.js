@@ -123,6 +123,7 @@ class Game {
     this.boat = new Boat(this, AREA.boatKind);
     this.cam = new CameraRig(this.camera);
     this.cam.obstacles.push(...(this.world.built.obstacles || []));
+    this.cam.ceilings.push(...(this.world.built.ceilings || []));
     this.fishing = new Fishing(this);
 
     const uiRoot = document.getElementById('ui');
@@ -203,7 +204,14 @@ class Game {
     // salt-crusted freshwater reels lose some of their timing window
     const rust = this.save.data.corrosion?.[reel.id] || 0;
     if (rust > 0) reel = { ...reel, window: reel.window * (1 - 0.35 * rust), corrosion: rust };
-    return { rod: GEAR_BY_ID[e.rod], reel, line: GEAR_BY_ID[e.line], lure: GEAR_BY_ID[e.lure] };
+    // a single-use bait that's run out (or only works at another water) falls
+    // back to the lure you had tied on before it
+    let lure = GEAR_BY_ID[e.lure];
+    if (lure?.consumable && (!(this.save.data.bait?.[lure.id] > 0) || (lure.area && lure.area !== AREA.id))) {
+      e.lure = this.save.data.owned.includes(this.save.data.lurePrev) ? this.save.data.lurePrev : 'lure_bread';
+      lure = GEAR_BY_ID[e.lure];
+    }
+    return { rod: GEAR_BY_ID[e.rod], reel, line: GEAR_BY_ID[e.line], lure };
   }
 
   // Dot's services: rinse the salt out of every reel, and patch an oyster-scraped hull
@@ -259,7 +267,7 @@ class Game {
   applyGear() {
     const g = this.gear();
     this.player.rod.setColors(g.rod.color, g.reel.color);
-    this.ui.setGear(g);
+    this.ui.setGear(g, this.save.data.bait);
   }
 
   // which boat waits at this area's dock, and which engine it runs
@@ -325,6 +333,14 @@ class Game {
         this.ui.toast(`${item.name} bolted on! Top speed ${this.motorTop(item.hp)} mph`, 'good', 2600);
       } else this.ui.toast(`${item.name} is in storage until you own a boat that fits it`, 'info', 3000);
       this.refreshBoat();
+    } else if (item.consumable) {
+      // single-use bait: one more in the box, and tie it on
+      s.bait[item.id] = (s.bait[item.id] || 0) + 1;
+      if (!GEAR_BY_ID[s.equipped.lure]?.consumable) s.lurePrev = s.equipped.lure;
+      s.equipped.lure = item.id;
+      this.matchTackle('lure');
+      this.applyGear();
+      this.ui.toast(`${item.name} tied on · ${s.bait[item.id]} in your box (one per cast)`, 'good', 2400);
     } else {
       s.owned.push(item.id);
       s.equipped[slot] = item.id;
@@ -345,12 +361,30 @@ class Game {
   }
 
   equip(slot, item) {
+    const s = this.save.data;
+    if (slot === 'lure' && item.consumable && !GEAR_BY_ID[s.equipped.lure]?.consumable) s.lurePrev = s.equipped.lure;
     this.save.data.equipped[slot] = item.id;
     if (slot === 'rod' || slot === 'lure') this.matchTackle(slot);
     this.save.write();
     if (slot === 'engine') this.refreshBoat();
     else this.applyGear();
     this.audio.ui('tap');
+  }
+
+  // A cast landed with a single-use bait: it's used up. Out of them, tie the
+  // previous lure back on (this cast still fishes the bait that just went in).
+  useBait(lure) {
+    if (!lure?.consumable) return;
+    const s = this.save.data;
+    const left = Math.max(0, (s.bait[lure.id] || 0) - 1);
+    s.bait[lure.id] = left;
+    if (left === 0) {
+      s.equipped.lure = s.owned.includes(s.lurePrev) ? s.lurePrev : 'lure_bread';
+      this.matchTackle('lure');
+      this.ui.toast(`That was your last ${lure.name}. Tied your ${GEAR_BY_ID[s.equipped.lure].name} back on`, 'info', 2800);
+    }
+    this.save.write();
+    this.applyGear();
   }
 
   // Flies only work on fly rods (and the other way round). After a swap, tie on

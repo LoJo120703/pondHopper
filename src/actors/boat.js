@@ -359,8 +359,12 @@ function buildOutboard({ scale = 1, tiller = false } = {}) {
     mParts.push(part(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 6), '#2f3437', { x: 0.12, y: 0.15, z: 0.28, rx: Math.PI / 2 - 0.25 }));
     mParts.push(part(new THREE.CylinderGeometry(0.042, 0.042, 0.16, 8), '#d9503f', { x: 0.12, y: 0.22, z: 0.58, rx: Math.PI / 2 - 0.25 }));
   } else {
-    // steering and throttle cables running into the hull
-    mParts.push(part(new THREE.CylinderGeometry(0.025, 0.025, 0.4, 6), '#1d1d22', { x: 0.08, y: 0.05, z: 0.14, rx: Math.PI / 2 - 0.5 }));
+    // console-steered: no handle, just the steering and throttle cables looping
+    // out of the front of the cowl and down into the stern
+    for (const [cx, k] of [[0.05, 0], [-0.04, 0.02]]) {
+      mParts.push(part(new THREE.CylinderGeometry(0.014, 0.014, 0.16, 6), '#1d1d22', { x: cx, y: 0.06 - k, z: 0.12, rx: Math.PI / 2 - 0.2 }));
+      mParts.push(part(new THREE.CylinderGeometry(0.014, 0.014, 0.18, 6), '#1d1d22', { x: cx, y: -0.04 - k, z: 0.21, rx: 0.15 }));
+    }
   }
   const body = new THREE.Mesh(merge(mParts), toon(0xffffff, { vertexColors: true }));
   body.castShadow = true;
